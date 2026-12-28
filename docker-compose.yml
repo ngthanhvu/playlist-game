@@ -1,0 +1,33 @@
+services:
+  server:
+    build: { context: ., target: server }
+    init: true
+    restart: unless-stopped
+    volumes:
+      # Tài khoản và ví xu. Dựng lại bản mới không mất; chỉ `docker compose down -v` mới xóa.
+      - data:/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:2567/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      start_period: 10s
+
+  web:
+    build: { context: ., target: web }
+    init: true
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      server: { condition: service_healthy }
+      web: { condition: service_started }
+    ports:
+      # Chỉ mở cho máy này; đặt reverse proxy hoặc Cloudflare Tunnel phía trước để ra ngoài.
+      - "${HTTP_BIND:-127.0.0.1:8095}:80"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+
+volumes:
+  data:

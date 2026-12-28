@@ -1,0 +1,29 @@
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [test, typecheck, e2e, docker]
+    steps:
+      - uses: actions/checkout@v4
+      - if: matrix.task == 'docker'
+        run: docker compose build
+      - if: matrix.task != 'docker'
+        uses: pnpm/action-setup@v4
+      - if: matrix.task != 'docker'
+        uses: actions/setup-node@v4
+        with: { node-version: 24, cache: pnpm }
+      - if: matrix.task != 'docker'
+        run: pnpm install --frozen-lockfile
+      - if: matrix.task == 'test'
+        run: pnpm test
+      - if: matrix.task == 'typecheck'
+        run: pnpm typecheck
+      - if: matrix.task == 'e2e'
+        run: pnpm exec playwright install --with-deps chromium && pnpm test:e2e

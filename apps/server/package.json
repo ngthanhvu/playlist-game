@@ -1,0 +1,28 @@
+{
+  "name": "@game/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "dev:public": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
+    "reset-password": "tsx src/reset-password.ts",
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@colyseus/core": "0.18",
+    "@colyseus/schema": "5",
+    "@colyseus/ws-transport": "0.18",
+    "@game/bots": "workspace:*",
+    "@game/core": "workspace:*",
+    "@game/shared": "workspace:*",
+    "express": "5",
+    "tsx": "4",
+    "zod": "4"
+  },
+  "devDependencies": {
+    "@colyseus/sdk": "0.18",
+    "@types/express": "^5.0.6"
+  }
+}

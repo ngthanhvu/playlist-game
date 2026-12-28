@@ -1,0 +1,23 @@
+{
+  "name": "playlist-game",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@9.15.9",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter @game/server --filter @game/web dev",
+    "dev:public": "pnpm --parallel --filter @game/server --filter @game/web dev:public",
+    "test": "vitest run",
+    "typecheck": "pnpm -r --parallel typecheck",
+    "build": "pnpm --filter @game/web build",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/node": "24",
+    "typescript": "6",
+    "vitest": "5"
+  }
+}

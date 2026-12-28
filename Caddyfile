@@ -1,0 +1,9 @@
+:80 {
+	encode
+	handle_path /game/* {
+		reverse_proxy server:2567
+	}
+	handle {
+		reverse_proxy web:3000
+	}
+}

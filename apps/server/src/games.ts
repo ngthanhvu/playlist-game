@@ -1,0 +1,85 @@
+import { z } from 'zod'
+import { BET_MIN, CARO_CELLS, OAQ_CELLS, UNO_DECK_SIZE, baiCao, canStandXiDach, caro, oAnQuan, poker, tienLen, uno, xiDach, type Game, type RandomInt } from '@game/core'
+import { baiCaoBot, caroBot, oAnQuanBot, pokerBot, tienLenBot, unoBot, xiDachBot } from '@game/bots'
+import type { GameId, GameMoves, GameViews } from '@game/shared'
+
+export interface GameEntry<State = any, Move = any, View = any> {
+  rules: Game<State, Move, View>
+  /** Kiểm tra dạng dữ liệu của nước đi; luật do `rules.applyMove` kiểm tra. */
+  move: z.ZodType<Move>
+  bot(view: View, random: RandomInt): Move
+  /** Nước đi an toàn khi người chơi hết giờ. */
+  timeout(view: View): Move
+}
+
+const card = z.number().int().min(0).max(51)
+
+export const games: { [K in GameId]: GameEntry<any, GameMoves[K], GameViews[K]> } = {
+  tienlen: {
+    rules: tienLen,
+    move: z.discriminatedUnion('type', [
+      z.object({ type: z.literal('play'), cards: z.array(card).min(1).max(13) }),
+      z.object({ type: z.literal('pass') }),
+    ]),
+    bot: tienLenBot,
+    timeout: (view) => (view.table ? { type: 'pass' } : tienLenBot(view)),
+  },
+  uno: {
+    rules: uno,
+    move: z.discriminatedUnion('type', [
+      z.object({
+        type: z.literal('play'),
+        card: z.number().int().min(0).max(UNO_DECK_SIZE - 1),
+        color: z.literal([0, 1, 2, 3]).optional(),
+        uno: z.boolean().optional(),
+      }),
+      ...(['draw', 'pass', 'challenge', 'uno', 'catch'] as const).map((type) => z.object({ type: z.literal(type) })),
+    ]) as z.ZodType<GameMoves['uno']>,
+    bot: unoBot,
+    timeout: (view) => ({ type: view.drawn === null ? 'draw' : 'pass' }),
+  },
+  xidach: {
+    rules: xiDach,
+    move: z.discriminatedUnion('type', [
+      z.object({ type: z.literal('bet'), amount: z.number().int() }),
+      z.object({ type: z.literal('draw') }),
+      z.object({ type: z.literal('stand') }),
+    ]),
+    bot: xiDachBot,
+    timeout: (view) =>
+      view.phase === 'bet' ? { type: 'bet', amount: BET_MIN }
+        : { type: canStandXiDach(view.hand, view.you === view.dealer) ? 'stand' : 'draw' },
+  },
+  baicao: {
+    rules: baiCao,
+    move: z.discriminatedUnion('type', [
+      z.object({ type: z.literal('bet'), amount: z.number().int() }),
+      z.object({ type: z.literal('open') }),
+    ]),
+    bot: baiCaoBot,
+    timeout: (view) => (view.phase === 'bet' ? { type: 'bet', amount: BET_MIN } : { type: 'open' }),
+  },
+  poker: {
+    rules: poker,
+    move: z.discriminatedUnion('type', [
+      z.object({ type: z.literal('fold') }),
+      z.object({ type: z.literal('check') }),
+      z.object({ type: z.literal('call') }),
+      z.object({ type: z.literal('raise'), to: z.number().int().positive() }),
+    ]),
+    bot: pokerBot,
+    timeout: (view) => ({ type: view.toCall === 0 ? 'check' : 'fold' }),
+  },
+  caro: {
+    rules: caro,
+    move: z.object({ type: z.literal('place'), cell: z.number().int().min(0).max(CARO_CELLS - 1) }),
+    bot: caroBot,
+    timeout: (view) => caroBot(view),
+  },
+  oanquan: {
+    rules: oAnQuan,
+    move: z.object({ type: z.literal('sow'), cell: z.number().int().min(0).max(OAQ_CELLS - 1), dir: z.literal([1, -1]) }),
+    bot: oAnQuanBot,
+    timeout: (view) => oAnQuanBot(view),
+  },
+}

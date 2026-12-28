@@ -1,0 +1,130 @@
+/* Đêm hội làng: trời chàm, đèn lồng vàng cam. Mỗi game đổi màu trời và mặt bàn bằng lớp scene-*. */
+@property --left { syntax: '<number>'; inherits: true; initial-value: 0; }
+
+:root {
+  --ink: #1d1a3d;
+  --ink-soft: #5f5a86;
+  --paper: #fffaf0;
+  --gold: #ffc53d;
+  --gold-deep: #c9821a;
+  --red: #dd2f4a;
+  --red-deep: #a51a35;
+  --green: #168a63;
+  --green-deep: #0d6548;
+  --panel: #2a2760;
+  --night: rgb(17 14 50 / 90%);
+  --sky-a: #51409f;
+  --sky-b: #1a1746;
+  --felt-a: #b3283f;
+  --felt-b: #7a1230;
+  --rail: #d99a3a;
+  --display: 'Dela Gothic One', sans-serif;
+  --body: 'Be Vietnam Pro', sans-serif;
+  /* Lưng bài: mặt trống đồng, dùng chung cho mọi cỡ lá úp. */
+  --card-back: url("data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 142%22 preserveAspectRatio=%22none%22><rect width=%22100%22 height=%22142%22 rx=%2211%22 fill=%22%23fffaf0%22/><rect x=%226%22 y=%226%22 width=%2288%22 height=%22130%22 rx=%227%22 fill=%22%232b2a7c%22/><rect x=%2211%22 y=%2211%22 width=%2278%22 height=%22120%22 rx=%224%22 fill=%22none%22 stroke=%22%23ffc53d%22 stroke-width=%222%22/><g fill=%22none%22 stroke=%22%23ffc53d%22><circle cx=%2250%22 cy=%2271%22 r=%2231%22 stroke-width=%222%22/><circle cx=%2250%22 cy=%2271%22 r=%2225%22 stroke-width=%223%22 stroke-dasharray=%222 4%22/></g><polygon points=%2250.0,51.0 52.1,63.3 60.0,53.7 55.7,65.3 67.3,61.0 57.7,68.9 70.0,71.0 57.7,73.1 67.3,81.0 55.7,76.7 60.0,88.3 52.1,78.7 50.0,91.0 47.9,78.7 40.0,88.3 44.3,76.7 32.7,81.0 42.3,73.1 30.0,71.0 42.3,68.9 32.7,61.0 44.3,65.3 40.0,53.7 47.9,63.3%22 fill=%22%23ffc53d%22/><circle cx=%2250%22 cy=%2271%22 r=%225%22 fill=%22%23e23650%22/><path d=%22M11 31 31 11M11 111l20 20M89 31 69 11M89 111l-20 20%22 stroke=%22%23ffc53d%22 stroke-width=%222%22/></svg>");
+  color-scheme: light;
+}
+.scene-tienlen { --sky-a: #51409f; --sky-b: #1a1746; --felt-a: #b3283f; --felt-b: #7a1230; --rail: #d99a3a; }
+.scene-uno { --sky-a: #7a3fd0; --sky-b: #2a1160; --rail: #fffaf0; }
+.scene-xidach { --sky-a: #7c2350; --sky-b: #260b2b; --felt-a: #2765b5; --felt-b: #143a78; --rail: #e0a93f; }
+.scene-baicao { --sky-a: #1f6f78; --sky-b: #0b2a3a; --felt-a: #b95f1d; --felt-b: #7c360e; --rail: #4b2312; }
+.scene-poker { --sky-a: #3d4a86; --sky-b: #141a3a; --felt-a: #1a8259; --felt-b: #0b4f38; --rail: #6b3a22; }
+.scene-caro { --sky-a: #3f8bbd; --sky-b: #17446f; }
+.scene-oanquan { --sky-a: #e58a4e; --sky-b: #7b2b55; }
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body, #__nuxt { height: 100%; margin: 0; }
+
+body {
+  font-family: var(--body);
+  color: var(--ink);
+  background: var(--sky-b);
+  -webkit-tap-highlight-color: transparent;
+}
+
+h1, h2, p, ul, ol { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; touch-action: manipulation; }
+button:disabled { cursor: not-allowed; }
+
+:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+
+/* Nút dày như quân cờ gỗ: có cạnh dưới, bấm thì lún xuống. */
+.btn {
+  --side: var(--gold-deep);
+  min-height: 52px;
+  padding: 0 24px;
+  border: 0;
+  border-radius: 14px;
+  font-weight: 800;
+  background: var(--gold);
+  color: var(--ink);
+  box-shadow: inset 0 2px 0 rgb(255 255 255 / 45%), 0 4px 0 var(--side);
+  transition: background-color 0.15s, transform 0.08s, box-shadow 0.08s;
+}
+.btn:hover:not(:disabled) { background: #ffd566; }
+.btn:active:not(:disabled) { transform: translateY(4px); box-shadow: inset 0 2px 0 rgb(255 255 255 / 45%), 0 0 0 var(--side); }
+.btn:disabled { background: rgb(140 134 190 / 30%); color: rgb(255 255 255 / 62%); box-shadow: none; }
+.btn.plain { --side: #b9b1d6; background: var(--paper); }
+.btn.plain:hover:not(:disabled) { background: #fff; }
+.btn.plain:disabled { background: rgb(140 134 190 / 30%); }
+.btn.hot { --side: var(--red-deep); background: var(--red); color: #fff; }
+.btn.hot:hover:not(:disabled) { background: #ee4460; }
+.sheet .btn:disabled { color: var(--ink-soft); }
+
+/* Tờ giấy trắng ngà để đặt chữ và ô nhập. */
+.sheet { border-radius: 22px; background: var(--paper); color: var(--ink); box-shadow: 0 18px 40px rgb(10 8 40 / 38%); }
+.field { display: grid; gap: 6px; min-width: 0; font-weight: 600; text-align: left; }
+.field input { width: 100%; min-height: 52px; padding: 0 14px; border: 2px solid #cfc8e6; border-radius: 14px; background: #fff; font-size: 18px; }
+.field input:focus { border-color: var(--ink); outline: none; box-shadow: 0 0 0 3px rgb(255 197 61 / 60%); }
+
+/* Phỉnh cược, mỗi mức một màu. */
+.chip {
+  --c: #dd2f4a;
+  flex: none;
+  width: 58px;
+  height: 58px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: #fff;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  background:
+    radial-gradient(circle, var(--c) 0 52%, #fff 53% 57%, transparent 58%),
+    repeating-conic-gradient(from -15deg, #fff 0 30deg, var(--c) 0 60deg);
+  box-shadow: 0 4px 0 rgb(10 8 40 / 45%);
+  transition: transform 0.12s;
+}
+.chip:hover { transform: translateY(-4px); }
+.chip:active { transform: translateY(3px); }
+.chip[data-value='20'] { --c: #2467c9; }
+.chip[data-value='50'] { --c: #168a63; }
+.chip[data-value='100'] { --c: #2a2350; }
+@media (max-height: 500px) {
+  .chip { width: 48px; height: 48px; }
+}
+
+/* Lớp hiệu ứng bay trên mọi thứ; phần tử tự xóa khi xong. */
+.fx { position: fixed; inset: 0; z-index: 30; overflow: hidden; pointer-events: none; }
+.fx > * { position: absolute; top: 0; left: 0; }
+.fx-chip { width: 26px; height: 26px; border-radius: 50%; background: radial-gradient(circle, #ffc53d 0 50%, #fff 52% 58%, transparent 60%), repeating-conic-gradient(#fff 0 30deg, #dd2f4a 0 60deg); box-shadow: 0 3px 5px rgb(0 0 0 / 35%); }
+.fx-stone { width: 16px; height: 15px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, #c9c0ad 70%); box-shadow: 0 3px 4px rgb(0 0 0 / 35%); }
+.fx-card { width: 40px; height: 57px; background: var(--card-back) center / 100% 100%; }
+.fx-paper { width: 10px; height: 16px; border-radius: 2px; }
+.fx-score { font: 400 30px/1 var(--display); color: #fff; -webkit-text-stroke: 5px var(--ink); paint-order: stroke fill; white-space: nowrap; }
+.fx-score.up { color: var(--gold); }
+.fx-stamp { font: 400 clamp(46px, 13vw, 120px)/1.25 var(--display); color: var(--gold); -webkit-text-stroke: 14px var(--red-deep); paint-order: stroke fill; white-space: nowrap; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+
+/* Gợi ý phím tắt chỉ hiện trên máy có chuột. */
+kbd { display: none; }
+@media (hover: hover) and (min-width: 900px) {
+  kbd { display: inline; margin-left: 6px; font: 600 12px var(--body); opacity: 0.7; }
+}
