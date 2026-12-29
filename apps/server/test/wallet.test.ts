@@ -169,6 +169,7 @@ describe('chia xu cuối ván', () => {
   })
   it('không ai mất quá số đang có, người thắng chia phần thu được', () => {
     expect(settleXu('uno', [1, 0, 0], [0, 30, 500], 500)).toEqual([530, -30, -500])
+    expect(settleXu('baucua', [-15000, 9000, 6000], [1000, 3000, 2000], 50)).toEqual([-1000, 600, 400])
     expect(settleXu('xidach', [-300, 200, 100], [90, 10, 10], 50)).toEqual([-90, 60, 30])
   })
   it('luôn cộng bằng 0 và không âm ví', () => {

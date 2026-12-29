@@ -22,18 +22,43 @@
   inset: 15% 4% 38%;
   display: grid;
   place-items: center;
+  overflow: hidden;
   border: 10px solid var(--rail);
-  border-radius: 50% / 42%;
+  border-radius: 999px;
   background: radial-gradient(ellipse at 50% 35%, var(--felt-a), var(--felt-b));
-  box-shadow: inset 0 0 34px rgb(0 0 0 / 45%), inset 0 0 0 3px rgb(0 0 0 / 22%), 0 14px 0 color-mix(in srgb, var(--rail), #000 45%), 0 30px 46px rgb(0 0 0 / 40%);
+  box-shadow:
+    inset 0 0 0 2px rgb(246 205 118 / 32%),
+    inset 0 0 38px rgb(0 0 0 / 48%),
+    0 0 0 2px color-mix(in srgb, var(--rail), #fff 16%),
+    0 12px 0 color-mix(in srgb, var(--rail), #000 48%),
+    0 28px 46px rgb(0 0 0 / 48%);
   color: #fff;
   transition: background-color 0.4s;
 }
-svg { width: min(86%, 46vh); max-height: 88%; opacity: 0.13; }
+/* Vân vải nỉ mịn để mặt bàn có chiều sâu hơn. */
+.felt::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 120 120' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='0.06'/%3E%3C/svg%3E");
+  pointer-events: none;
+}
+/* Đường chỉ vàng mảnh chạy dọc mép trong mặt bàn. */
+.felt::after {
+  content: '';
+  position: absolute;
+  inset: 10px;
+  border: 1.5px dashed rgb(246 205 118 / 24%);
+  border-radius: inherit;
+  pointer-events: none;
+}
+svg { position: relative; width: min(86%, 46vh); max-height: 88%; opacity: 0.11; }
 @media (min-width: 600px) and (max-height: 500px) {
-  .felt { inset: 9% 9% 27%; border-width: 8px; box-shadow: inset 0 0 24px rgb(0 0 0 / 45%), 0 8px 0 color-mix(in srgb, var(--rail), #000 45%); }
+  .felt { inset: 9% 9% 27%; border-width: 8px; box-shadow: inset 0 0 0 2px rgb(246 205 118 / 28%), inset 0 0 24px rgb(0 0 0 / 45%), 0 8px 0 color-mix(in srgb, var(--rail), #000 48%); }
+  .felt::after { inset: 7px; }
 }
 @media (min-width: 900px) and (min-height: 501px) {
-  .felt { inset: 13% 12% 29%; border-width: 16px; }
+  .felt { inset: 13% 12% 29%; border-width: 14px; }
+  .felt::after { inset: 14px; }
 }
 </style>

@@ -1,9 +1,11 @@
+import type { BotLevel } from '@game/core'
 import type { ChatLine, ChatMessage } from './chat'
 import type { AnyGameView, GameId } from './games'
 
 export const ROOM_NAME = 'table'
 export const MAX_NAME_LENGTH = 16
 export const MAX_PASSWORD_LENGTH = 32
+export const BOT_LEVELS = ['easy', 'medium', 'hard'] as const satisfies readonly BotLevel[]
 export const TURN_SECONDS = [15, 30, 60] as const
 /** Tiến lên: có người đạt chừng này điểm thì hết trận. 0 là chơi mãi. */
 export const MATCH_TARGETS = [0, 5, 10, 15, 20, 30, 50] as const
@@ -36,6 +38,7 @@ export interface RoomConfig {
   target: number
   /** Một giá trị trong `CHESS_MINUTES`, chỉ dùng cho Cờ tướng. */
   chessMinutes: number
+  botLevel: BotLevel
 }
 
 /** Client đo ping một lần mỗi chừng này ms. */

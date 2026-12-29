@@ -129,6 +129,20 @@ describe('nhà cái xét từng người', () => {
     expect(state.phase).toBe('over')
     expect(xiDach.scores(state)).toEqual([10, 10, -20])
   })
+  it.each(['9s 6h 6s', '2s 2h 3s 3h 4s', '9s 6h Kc'])('không thể rút vẫn xét tùy thứ tự với %s', (cards) => {
+    const state = ready()
+    state.hands[0] = parseCards(cards)
+    const first = { type: 'check', seat: 1 } as const
+    const second = { type: 'check', seat: 2 } as const
+    expect(xiDach.legalMoves(state, 0)).toEqual([first, second, { type: 'stand' }])
+    expect(() => go(state, [0, 'draw'])).toThrow('Không rút')
+    const partial = go(state, [0, second])
+    expect(xiDach.viewFor(partial, 1)).toMatchObject({ turn: 0, shown: [null, null, state.hands[2]] })
+    expect(xiDach.legalMoves(partial, 0)).toEqual([first, { type: 'stand' }])
+    const all = xiDach.scores(go(state, [0, 'stand']))
+    expect(xiDach.scores(go(partial, [0, first]))).toEqual(all)
+    expect(xiDach.scores(go(state, [0, first], [0, 'stand']))).toEqual(all)
+  })
   it('chặn xét sai', () => {
     const check = (seat: number) => ({ type: 'check', seat }) as const
     const state = ready()
@@ -138,7 +152,6 @@ describe('nhà cái xét từng người', () => {
     expect(() => go(state, [1, check(2)])).toThrow('Chưa tới lượt')
     expect(() => go(go(table(['9s 6h', '9d 8d']), [1, 10]), [1, check(1)])).toThrow('Chỉ nhà cái')
     expect(() => go(go(table(['9s 2h', '9d 8d']), [1, 10], [1, 'stand']), [0, check(1)])).toThrow('Chưa đủ tuổi')
-    expect(() => go(state, [0, 'draw'], [0, check(1)])).toThrow('xét cả bàn')
   })
 })
 

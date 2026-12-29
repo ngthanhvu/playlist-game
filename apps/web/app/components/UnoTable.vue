@@ -198,18 +198,18 @@ const rows = computed(() => {
 
 <style scoped>
 p { font-weight: 600; text-align: center; }
-.middle { --cw: clamp(56px, 16vw, 78px); display: grid; grid-template-columns: 92px auto 92px; align-items: center; gap: 14px; }
-.deck { justify-self: end; position: relative; }
+.middle { --cw: clamp(56px, 16vw, 78px); display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: clamp(14px, 3vw, 24px); }
+.deck { justify-self: end; position: relative; z-index: 1; }
 .deck::before { content: ''; position: absolute; inset: 0; border-radius: calc(var(--cw) * 0.11); background: #fff; box-shadow: 3px 3px 0 #8f86bd, 6px 6px 0 #fff, 8px 8px 14px rgb(10 8 40 / 40%); }
 .deck > * { position: relative; }
 .top { position: relative; display: block; }
 /* Mũi tên quay quanh lá bài theo chiều chơi. */
-.direction { position: absolute; top: 50%; left: 50%; width: calc(var(--cw) * 1.95); margin: calc(var(--cw) * -0.975) 0 0 calc(var(--cw) * -0.975); fill: none; stroke: rgb(255 255 255 / 55%); stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; animation: turn 9s linear infinite; }
+.direction { position: absolute; top: 50%; left: 50%; width: calc(var(--cw) * 1.75); margin: calc(var(--cw) * -0.875) 0 0 calc(var(--cw) * -0.875); fill: none; stroke: rgb(255 255 255 / 55%); stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; animation: turn 9s linear infinite; }
 .direction.back { animation-name: turn-back; }
-.top > :deep(.card) { position: relative; }
+.top > :deep(.card) { position: relative; z-index: 1; }
 @keyframes turn { to { rotate: 360deg; } }
 @keyframes turn-back { from { scale: -1 1; } to { scale: -1 1; rotate: -360deg; } }
-.color { justify-self: start; box-shadow: 0 0 0 2px #fff; padding: 4px 10px; border-radius: 8px; font-weight: 800; font-size: 14px; }
+.color { position: relative; z-index: 1; justify-self: start; box-shadow: 0 0 0 2px #fff; padding: 5px 10px; border-radius: 8px; font-weight: 800; font-size: 14px; text-align: center; }
 .c0 { --side: #9c1a2c; background: #e8334a !important; color: #fff; }
 .c1 { --side: #b97d00; background: #ffb800 !important; color: var(--ink) !important; }
 .c2 { --side: #0f6a3d; background: #1b9e5f !important; color: #fff; }
@@ -237,6 +237,7 @@ p { font-weight: 600; text-align: center; }
   .catch { min-height: 40px; }
 }
 @media (min-width: 600px) {
+  .color { padding: 5px 12px; white-space: nowrap; }
   /* Câu nhắc dài thì câu nhắc xuống dòng, các nút vẫn cùng một hàng. */
   :deep(.table .actions) { flex-wrap: nowrap; }
   :deep(.table .actions .btn) { white-space: nowrap; }
@@ -249,6 +250,8 @@ p { font-weight: 600; text-align: center; }
   .center-text { justify-self: end; }
 }
 @media (min-width: 900px) and (min-height: 501px) {
-  .middle { --cw: 92px; }
+  .middle { --cw: 92px; gap: 36px; }
+  /* Đẩy nhẹ lên đúng tâm mặt bàn oval trên màn hình lớn. */
+  :deep(.center) { padding-bottom: clamp(12px, 4vh, 44px); }
 }
 </style>

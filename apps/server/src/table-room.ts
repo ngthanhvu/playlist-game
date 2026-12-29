@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { IllegalMoveError, type TienLenState } from '@game/core'
 import {
   AVATARS,
+  BOT_LEVELS,
   CHESS_MINUTES,
   CLOSE_REMOVED,
   CLOSE_REPLACED,
@@ -81,6 +82,7 @@ const configSchema = z
     coins: z.boolean(),
     stake: z.literal([...STAKES]),
     target: z.literal([...MATCH_TARGETS]),
+    botLevel: z.enum(BOT_LEVELS),
     chessMinutes: z.literal([...CHESS_MINUTES]),
   })
   .partial()
@@ -148,7 +150,8 @@ export class TableRoom extends Room {
   override maxMessagesPerSecond = 20
 
   private password = ''
-  private config: RoomConfig = { game: 'tienlen', options: defaultOptions('tienlen'), turnSeconds: 30, coins: false, stake: STAKES[0], target: MATCH_TARGETS[0], chessMinutes: 10 }
+  private botStyle = 0
+  private config: RoomConfig = { game: 'tienlen', options: defaultOptions('tienlen'), turnSeconds: 30, coins: false, stake: STAKES[0], target: MATCH_TARGETS[0], chessMinutes: 10, botLevel: 'medium' }
   private status: RoomStatus = 'waiting'
   private members: Member[] = []
   private nextId = 1
@@ -410,6 +413,7 @@ export class TableRoom extends Room {
       turnSeconds: change.turnSeconds ?? this.config.turnSeconds,
       stake: change.stake ?? this.config.stake,
       target: change.target ?? this.config.target,
+      botLevel: change.botLevel ?? this.config.botLevel,
       chessMinutes: change.chessMinutes ?? this.config.chessMinutes,
     }
 
@@ -494,6 +498,7 @@ export class TableRoom extends Room {
     const lead = this.seats.findIndex((member) => member.id === this.carry?.id)
     this.bank = this.seats.map((member) => member.score)
     this.round++
+    this.botStyle = randomInt(3)
     this.status = 'playing'
     this.deadlines.clear()
     this.tickAt = null
@@ -716,7 +721,8 @@ export class TableRoom extends Room {
           return
         }
       }
-      const move = byBot ? bot(view, randomInt) : timeout(view)
+      const decide = byBot ? bot : timeout
+      const move = decide(view, randomInt, this.config.coins ? 'medium' : this.config.botLevel, this.botStyle)
       if (!byBot && ++member.timeouts >= MAX_TIMEOUTS) member.auto = true
       this.setGame(rules.applyMove(this.game, seat, move as never, randomInt), seat)
     }

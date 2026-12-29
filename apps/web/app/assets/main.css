@@ -24,17 +24,17 @@
   --card-back: url("data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 142%22 preserveAspectRatio=%22none%22><rect width=%22100%22 height=%22142%22 rx=%2211%22 fill=%22%23fffaf0%22/><rect x=%226%22 y=%226%22 width=%2288%22 height=%22130%22 rx=%227%22 fill=%22%232b2a7c%22/><rect x=%2211%22 y=%2211%22 width=%2278%22 height=%22120%22 rx=%224%22 fill=%22none%22 stroke=%22%23ffc53d%22 stroke-width=%222%22/><g fill=%22none%22 stroke=%22%23ffc53d%22><circle cx=%2250%22 cy=%2271%22 r=%2231%22 stroke-width=%222%22/><circle cx=%2250%22 cy=%2271%22 r=%2225%22 stroke-width=%223%22 stroke-dasharray=%222 4%22/></g><polygon points=%2250.0,51.0 52.1,63.3 60.0,53.7 55.7,65.3 67.3,61.0 57.7,68.9 70.0,71.0 57.7,73.1 67.3,81.0 55.7,76.7 60.0,88.3 52.1,78.7 50.0,91.0 47.9,78.7 40.0,88.3 44.3,76.7 32.7,81.0 42.3,73.1 30.0,71.0 42.3,68.9 32.7,61.0 44.3,65.3 40.0,53.7 47.9,63.3%22 fill=%22%23ffc53d%22/><circle cx=%2250%22 cy=%2271%22 r=%225%22 fill=%22%23e23650%22/><path d=%22M11 31 31 11M11 111l20 20M89 31 69 11M89 111l-20 20%22 stroke=%22%23ffc53d%22 stroke-width=%222%22/></svg>");
   color-scheme: light;
 }
-.scene-tienlen { --sky-a: #51409f; --sky-b: #1a1746; --felt-a: #b3283f; --felt-b: #7a1230; --rail: #d99a3a; }
-.scene-uno { --sky-a: #7a3fd0; --sky-b: #2a1160; --rail: #fffaf0; }
-.scene-xidach { --sky-a: #7c2350; --sky-b: #260b2b; --felt-a: #2765b5; --felt-b: #143a78; --rail: #e0a93f; }
-.scene-baicao { --sky-a: #1f6f78; --sky-b: #0b2a3a; --felt-a: #b95f1d; --felt-b: #7c360e; --rail: #4b2312; }
-.scene-lieng { --sky-a: #8a3b2f; --sky-b: #2c0f1f; --felt-a: #12716e; --felt-b: #083f44; --rail: #c98b3a; }
-.scene-poker { --sky-a: #3d4a86; --sky-b: #141a3a; --felt-a: #1a8259; --felt-b: #0b4f38; --rail: #6b3a22; }
-.scene-baucua { --sky-a: #c4452f; --sky-b: #5a1230; --felt-a: #e0a02e; --felt-b: #a8641a; --rail: #7a1f22; }
-.scene-loto { --sky-a: #2f7d5b; --sky-b: #0f3140; --felt-a: #d8577a; --felt-b: #8f2350; --rail: #ffd98a; }
-.scene-cotuong { --sky-a: #23716a; --sky-b: #112941; }
-.scene-caro { --sky-a: #3f8bbd; --sky-b: #17446f; }
-.scene-oanquan { --sky-a: #e58a4e; --sky-b: #7b2b55; }
+.scene-tienlen { --sky-a: #24332d; --sky-b: #111916; --felt-a: #1d6b52; --felt-b: #0f4433; --rail: #6b3f23; }
+.scene-uno { --sky-a: #33243b; --sky-b: #17101d; --rail: #d6b68a; }
+.scene-xidach { --sky-a: #202d3c; --sky-b: #0f1620; --felt-a: #1e5a78; --felt-b: #10374d; --rail: #754929; }
+.scene-baicao { --sky-a: #2e261f; --sky-b: #16110e; --felt-a: #9d5324; --felt-b: #683211; --rail: #4d2817; }
+.scene-lieng { --sky-a: #2c2325; --sky-b: #140f12; --felt-a: #156660; --felt-b: #0b3f3d; --rail: #734426; }
+.scene-poker { --sky-a: #1f2b29; --sky-b: #0e1514; --felt-a: #1b724f; --felt-b: #0d452f; --rail: #633820; }
+.scene-baucua { --sky-a: #3a221d; --sky-b: #1b0e0d; --felt-a: #b87c24; --felt-b: #7d4e12; --rail: #66241d; }
+.scene-loto { --sky-a: #21302c; --sky-b: #101917; --felt-a: #a43e59; --felt-b: #6e2139; --rail: #8a5a34; }
+.scene-cotuong { --sky-a: #223532; --sky-b: #101b1b; }
+.scene-caro { --sky-a: #203242; --sky-b: #101a24; }
+.scene-oanquan { --sky-a: #382623; --sky-b: #1a1112; }
 
 *, *::before, *::after { box-sizing: border-box; }
 

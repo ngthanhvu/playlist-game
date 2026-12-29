@@ -35,12 +35,14 @@ function describe(cards: Card[]): string {
   return { aces: 'Xì bàng', blackjack: 'Xì dách', five: `Ngũ linh (${total})`, points: `${total} điểm`, bust: `Quắc (${total})` }[rank]
 }
 const mine = computed(() => (game.value.hand.length > 0 ? describe(game.value.hand) : ''))
+/** Tổng tiền cược các nhà con đã đặt lên bàn. */
+const totalBets = computed(() => game.value.bets.reduce<number>((sum, bet) => sum + (bet ?? 0), 0))
 
 const hint = computed(() => {
   const { phase, turn, stood, settled } = game.value
   if (phase === 'bet') return betting.value ? 'Đặt cược' : isDealer.value ? 'Bạn làm cái, chờ nhà con đặt' : 'Chờ mọi người đặt cược'
   if (myTurn.value && isDealer.value) {
-    if (!canDraw.value) return evaluateXiDach(game.value.hand).rank === 'bust' ? 'Quắc rồi! Xét bài thôi' : 'Xét bài thôi'
+    if (!canDraw.value) return 'Chạm vào bài từng nhà hoặc chọn Xét hết'
     return canStand.value ? 'Xét từng người, hay rút thêm?' : `Chưa đủ ${STAND_MIN.dealer}, phải rút`
   }
   if (myTurn.value) {
@@ -122,10 +124,13 @@ const rows = computed(() => {
       @back="emit('back')"
     >
       <template #seat="{ seat }">
-        <button v-if="canCheck(seat)" class="check" :aria-label="`Xét bài ${nameOf(seat)}`" @click="emit('move', { type: 'check', seat })">
-          <MiniCards :count="game.cardCounts[seat]!" /><b>Xét<i>&nbsp;{{ game.cardCounts[seat] }} lá</i></b>
-        </button>
-        <MiniCards v-else :count="game.cardCounts[seat] || 2" :faces="game.result?.hands[seat] ?? game.shown[seat]" />
+        <div class="seat-table">
+          <button v-if="canCheck(seat)" class="check" :aria-label="`Xét bài ${nameOf(seat)}`" @click="emit('move', { type: 'check', seat })">
+            <MiniCards :count="game.cardCounts[seat]!" /><b>Xét<i>&nbsp;{{ game.cardCounts[seat] }} lá</i></b>
+          </button>
+          <MiniCards v-else :count="game.cardCounts[seat] || 2" :faces="game.result?.hands[seat] ?? game.shown[seat]" />
+          <ChipStack v-if="game.bank[seat]! > 0" :amount="game.bank[seat]!" mode="stack" class="seat-stack" />
+        </div>
       </template>
       <template #bet="{ seat }">
         <span v-if="seat === game.dealer" class="dealer">Nhà cái</span>
@@ -133,7 +138,10 @@ const rows = computed(() => {
       </template>
 
       <template #center>
-        <p>Nhà cái: {{ nameOf(game.dealer) }}</p>
+        <div class="pot-area">
+          <ChipStack v-if="totalBets > 0" :amount="totalBets" mode="pot" />
+          <p>Nhà cái: {{ nameOf(game.dealer) }}</p>
+        </div>
         <p v-if="!isDealer && game.bets[game.you] !== null">Bạn cược {{ game.bets[game.you] }} {{ unitOf(room) }}</p>
       </template>
 
@@ -151,13 +159,14 @@ const rows = computed(() => {
 
       <template #hand>
         <div class="own">
-          <template v-if="game.hand.length">
-            <div class="cards" role="img" :aria-label="`Bài của bạn: ${game.hand.map(cardLabel).join(' ')}`">
+          <div class="own-row">
+            <ChipStack v-if="game.bank[game.you]! > 0" :amount="game.bank[game.you]!" mode="stack" class="mine-stack" />
+            <div v-if="game.hand.length" class="cards" role="img" :aria-label="`Bài của bạn: ${game.hand.map(cardLabel).join(' ')}`">
               <PlayingCard v-for="card in game.hand" :key="card" :card="card" />
             </div>
-            <strong>{{ mine }}</strong>
-          </template>
-          <div v-else class="cards"><CardBack /><CardBack /></div>
+            <div v-else class="cards"><CardBack /><CardBack /></div>
+          </div>
+          <strong v-if="game.hand.length">{{ mine }}</strong>
         </div>
       </template>
     </TableFrame>
@@ -188,13 +197,31 @@ const rows = computed(() => {
   div :deep(.crowd .right .check b) { left: auto; right: 0; translate: 0 -50%; }
 }
 p { font-weight: 600; text-align: center; }
+.pot-area { display: grid; justify-items: center; gap: 6px; }
+.seat-table { display: flex; align-items: center; justify-content: center; gap: 6px; max-width: 100%; }
 .dealer { justify-self: center; padding: 0 8px; border-radius: 6px; background: var(--gold); color: var(--ink); font-weight: 800; }
 .own { --cw: clamp(66px, 19vw, 92px); display: grid; justify-items: center; gap: 8px; min-height: calc(var(--cw) * 1.42 + 34px); align-content: start; }
+.own-row { display: flex; align-items: center; justify-content: center; gap: 12px; }
 .own strong { font-size: 20px; }
 .cards { display: flex; gap: 6px; }
 .cards:has(> :nth-child(5)) { gap: 0; }
 .cards:has(> :nth-child(5)) > * + * { margin-left: calc(var(--cw) * -0.12); }
+@media (max-width: 899px), (max-height: 500px) {
+  .seat-table :deep(.chips.chip-stack) { --w: 12px; --step: 1.5px; }
+  :deep(.crowd .seat-table .chips.chip-stack) { display: none; }
+}
+@media (max-width: 599px) {
+  .pot-area :deep(.chips.chip-pot) { --w: 18px; --step: 2px; gap: 4px; }
+  :deep(.crowd .pot-area .chips.chip-pot) { --w: 15px; --step: 1.5px; gap: 3px; }
+  .own-row :deep(.chips.chip-stack) { --w: 14px; --step: 1.5px; }
+}
+@media (min-width: 900px) and (min-height: 501px) {
+  .pot-area :deep(.chips.chip-pot) { --w: 28px; --step: 3px; gap: 7px; }
+  :deep(.crowd .seat-table .chips.chip-stack) { --w: 15px; --step: 1.8px; }
+}
 @media (min-width: 600px) and (max-height: 500px) {
   .own { --cw: 60px; display: flex; justify-content: center; align-items: center; gap: 16px; min-height: calc(var(--cw) * 1.42); }
+  .pot-area :deep(.chips.chip-pot) { --w: 16px; --step: 1.8px; gap: 3px; }
+  .own-row :deep(.chips.chip-stack) { --w: 14px; --step: 1.5px; }
 }
 </style>

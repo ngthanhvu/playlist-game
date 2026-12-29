@@ -40,3 +40,18 @@ test('Cờ tướng: ăn quân thì hiện vào khay bên cạnh bàn cờ', asy
   await page.screenshot({ path: info.outputPath('an-quan.png') })
   expect(await outside(page)).toEqual([])
 })
+
+test('Độ khó của bot chỉ hiện ở ba trò cờ và giữ nguyên khi đổi trò', async ({ page }) => {
+  await createRoom(page)
+  const level = page.getByLabel('Độ khó của bot')
+  await pickGame(page, 'Cờ tướng')
+  await expect(level).toHaveValue('medium')
+  await level.selectOption({ label: 'Khó' })
+  await pickGame(page, 'Ca rô')
+  await expect(level).toHaveValue('hard')
+  await level.selectOption({ label: 'Dễ' })
+  await pickGame(page, 'Ô ăn quan')
+  await expect(level).toHaveValue('easy')
+  await pickGame(page, 'UNO')
+  await expect(level).toHaveCount(0)
+})

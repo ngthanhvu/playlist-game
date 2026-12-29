@@ -33,10 +33,23 @@ it('hết giờ đặt thì bát tự xóc rồi tự mở, ăn thua với từn
   expect(bauCua.scores(state)).toEqual([-90, 100, -10])
 })
 
+it('đặt thêm nhiều cửa tới hết phần tròn chục, trúng ba lần vẫn cân điểm', () => {
+  const state = start(2, [20000, 5007])
+  const bets = [0, 2000, 0, 0, 1000, 2000]
+  expect(bauCua.legalMoves(state, 1)).toContainEqual({ type: 'bet', bets: [5000, 0, 0, 0, 0, 0], done: true })
+  const first = bauCua.applyMove(state, 1, { type: 'bet', bets: [0, 200, 0, 0, 0, 0], done: false })
+  const all = bet(first, 1, ...bets)
+  expect(first.bets[1]![1]).toBe(200)
+  expect(bauCua.viewFor(all, 0).bets[1]).toEqual(bets)
+  expect(() => bet(first, 1, 10, 2000, 0, 0, 1000, 2000)).toThrow('không đủ')
+  const over = bauCua.tick(bauCua.tick(all, random), rolls(1, 1, 1))
+  expect(bauCua.scores(over)).toEqual([-3000, 3000])
+})
+
 it('chặn cược sai', () => {
   const state = start(3, [1000, 30, 1000])
   expect(() => bet(state, 0, 10, 0, 0, 0, 0, 0)).toThrow('Nhà cái')
-  expect(() => bet(state, 2, 60, 50, 0, 0, 0, 0)).toThrow('tổng cộng')
+  expect(() => bet(state, 2, 600, 410, 0, 0, 0, 0)).toThrow('không đủ')
   expect(() => bet(state, 2, 20, -10, 0, 0, 0, 0)).toThrow('bội số')
   expect(() => bet(state, 2, 15, 0, 0, 0, 0, 0)).toThrow('bội số')
   expect(() => bet(state, 2, 10)).toThrow('bội số')
@@ -58,7 +71,9 @@ it('chưa chốt thì đặt thêm, rút lại được và cả bàn thấy nga
   state = put(state, 10, 0, 0, 0, 50, 0)
   expect(bauCua.viewFor(state, 2).bets[1]).toEqual([10, 0, 0, 0, 50, 0])
   expect(bauCua.activePlayers(state)).toEqual([1, 2])
-  expect(() => put(state, 60, 50, 0, 0, 0, 0)).toThrow('tổng cộng')
+  state = put(state, 60, 0, 0, 0, 50, 0)
+  expect(state.bets[1]).toEqual([60, 0, 0, 0, 50, 0])
+  expect(() => put(state, 960, 0, 0, 0, 50, 0)).toThrow('không đủ')
   expect(put(state, 0, 0, 0, 0, 0, 0).bets[1]).toBeNull()
 })
 

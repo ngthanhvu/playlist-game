@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { BAUCUA_FACES, BET_MIN, CARO_CELLS, OAQ_CELLS, UNO_DECK_SIZE, baiCao, bauCua, canStandXiDach, caro, coTuong, lieng, loto, oAnQuan, poker, tienLen, uno, xiDach, type Game, type RandomInt } from '@game/core'
+import { BAUCUA_FACES, BET_MIN, CARO_CELLS, OAQ_CELLS, UNO_DECK_SIZE, baiCao, bauCua, canStandXiDach, caro, coTuong, lieng, loto, oAnQuan, poker, tienLen, uno, xiDach, type BotLevel, type Game, type RandomInt } from '@game/core'
 import { baiCaoBot, bauCuaBot, caroBot, coTuongBot, liengBot, lotoBot, oAnQuanBot, pokerBot, tienLenBot, unoBot, xiDachBot } from '@game/bots'
 import type { GameId, GameMoves, GameViews } from '@game/shared'
 
@@ -7,9 +7,9 @@ export interface GameEntry<State = any, Move = any, View = any> {
   rules: Game<State, Move, View>
   /** Kiểm tra dạng dữ liệu của nước đi; luật do `rules.applyMove` kiểm tra. */
   move: z.ZodType<Move>
-  bot(view: View, random: RandomInt): Move
+  bot(view: View, random: RandomInt, level?: BotLevel, style?: number): Move
   /** Nước đi an toàn khi người chơi hết giờ. */
-  timeout(view: View): Move
+  timeout(view: View, random: RandomInt, level?: BotLevel, style?: number): Move
 }
 
 /** Nước cược của Poker, Bài cào và Liêng. */
@@ -72,7 +72,7 @@ export const games: { [K in GameId]: GameEntry<any, GameMoves[K], GameViews[K]> 
   },
   baucua: {
     rules: bauCua,
-    move: z.object({ type: z.literal('bet'), bets: z.array(z.number().int()).length(BAUCUA_FACES.length), done: z.boolean() }),
+    move: z.object({ type: z.literal('bet'), bets: z.array(z.number().int().nonnegative()).length(BAUCUA_FACES.length), done: z.boolean() }),
     bot: bauCuaBot,
     // Đặt tới đâu tính tới đó, chưa đặt thì nghỉ ván này.
     timeout: (view) => ({ type: 'bet', bets: view.bets[view.you] ?? BAUCUA_FACES.map(() => 0), done: true }),
@@ -96,18 +96,18 @@ export const games: { [K in GameId]: GameEntry<any, GameMoves[K], GameViews[K]> 
       z.object({ type: z.literal('resign') }),
     ]),
     bot: coTuongBot,
-    timeout: (view) => coTuongBot(view, () => 0),
+    timeout: coTuongBot,
   },
   caro: {
     rules: caro,
     move: z.object({ type: z.literal('place'), cell: z.number().int().min(0).max(CARO_CELLS - 1) }),
     bot: caroBot,
-    timeout: (view) => caroBot(view),
+    timeout: caroBot,
   },
   oanquan: {
     rules: oAnQuan,
     move: z.object({ type: z.literal('sow'), cell: z.number().int().min(0).max(OAQ_CELLS - 1), dir: z.literal([1, -1]) }),
     bot: oAnQuanBot,
-    timeout: (view) => oAnQuanBot(view),
+    timeout: oAnQuanBot,
   },
 }

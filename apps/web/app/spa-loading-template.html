@@ -1,0 +1,34 @@
+<!-- Hiện trước khi tải Vue, kể cả khi chưa có CSS và font của game. -->
+<style>
+  .festival-loading {
+    position: fixed;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 14px;
+    background: radial-gradient(ellipse at top, #51409f, #1a1746 80%);
+    color: #fffaf0;
+    font: 600 16px/1.4 system-ui, sans-serif;
+  }
+  .festival-loading strong { font: 900 36px/1.2 system-ui, sans-serif; color: #ffc53d; }
+  .festival-loading img { transform-origin: top center; filter: drop-shadow(0 4px 14px #ff8c3855); }
+  .festival-loading::after {
+    content: '';
+    width: 144px;
+    height: 5px;
+    border-radius: 8px;
+    background: linear-gradient(90deg, #ffc53d, #fff1a5) left / 40% 100% no-repeat #ffffff30;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .festival-loading img { animation: lantern-sway 1.3s ease-in-out infinite alternate; }
+    .festival-loading::after { animation: loading-slide 1s ease-in-out infinite alternate; }
+  }
+  @keyframes lantern-sway { from { transform: rotate(-9deg); } to { transform: rotate(9deg); } }
+  @keyframes loading-slide { to { background-position: right; } }
+</style>
+<div class="festival-loading" role="status">
+  <img src="/favicon.svg" width="72" height="72" alt="">
+  <strong>Hội Làng</strong>
+  Đang tải trò chơi…
+</div>

@@ -37,12 +37,17 @@ test('Bầu cua: đặt vài ô, hết giờ thì tự xóc, phát chip rồi t�
       await clear.click()
       await expect(clear).toBeDisabled()
       await cell('Cua').click()
-      await page.getByRole('radio', { name: 'Phỉnh 50' }).click()
+      await page.getByRole('radio', { name: 'Phỉnh 50', exact: true }).click()
       await cell('Nai').click()
-      await cell('Cua').click() // chỉ còn 40 trong mức 100
-      await expect(cell('Cua')).toHaveAccessibleName(/bạn đặt 50/)
-      await expect(cell('Cua').locator('.chip')).toHaveText('50')
-      await expect(cell('Bầu')).toBeDisabled()
+      await cell('Cua').click()
+      await expect(cell('Cua')).toHaveAccessibleName(/bạn đặt 60/)
+      await page.getByRole('radio', { name: 'Phỉnh 500' }).click()
+      await cell('Cua').click()
+      await expect(cell('Cua').locator('.stake')).toHaveText('560')
+      await page.getByRole('radio', { name: 'Tất tay' }).click()
+      await cell('Bầu').click()
+      await expect(cell('Bầu').locator('.stake')).toHaveText(String(before - 610))
+      await expect(cell('Tôm')).toBeDisabled()
       expect(await outside(page)).toEqual([])
     }
     await page.screenshot({ path: info.outputPath(dealing ? 'bcua-cai.png' : 'bcua-dat.png') })
@@ -60,7 +65,7 @@ test('Bầu cua: đặt vài ô, hết giờ thì tự xóc, phát chip rồi t�
     await page.screenshot({ path: info.outputPath(`bcua-mo-${round}.png`) })
     // Chip khớp với ba viên vừa ra, và không có bảng thắng thua.
     const count = (name: string) => dice.filter((die) => die === name).length || -1
-    if (!dealing) expect(after - before).toBe(50 * count('Cua') + 50 * count('Nai'))
+    if (!dealing) expect(after - before).toBe(560 * count('Cua') + 50 * count('Nai') + (before - 610) * count('Bầu'))
     await expect(page.getByRole('dialog')).toBeHidden()
     await expect(line).toBeVisible()
   }

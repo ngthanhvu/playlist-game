@@ -244,7 +244,7 @@ Xì dách (`xidach/game.ts`):
 
 - Cược 10–100 chip. Mặc định thắng thua một ăn một; có tùy chọn xì bàng ăn ba, xì dách và ngũ linh ăn đôi.
 - Nhà cái có xì bàng hoặc xì dách thì xét bài ngay. Cùng ngũ linh là hòa.
-- Nhà cái đủ 15 điểm được xét riêng từng nhà con, ăn thua chốt ngay theo điểm lúc đó, rồi vẫn được rút tiếp để đấu với người còn lại.
+- Tới lượt nhà cái, từ 15 điểm được chọn bất kỳ nhà con nào chưa xét hoặc xét hết. Vẫn được xét riêng khi đạt 21 điểm, ngũ linh hoặc quắc. Kết quả từng nhà chốt ngay, không đổi nếu nhà cái còn được rút và rút thêm.
 - Nhà cái bốc ngẫu nhiên mỗi ván, không ai làm cái hai ván liền.
 
 Bài cào (`baicao/game.ts`), chơi kiểu cào tố:
@@ -262,7 +262,8 @@ Liêng (`lieng/game.ts`), dùng chung bàn và phần cược với Bài cào:
 
 Bầu cua (`baucua/game.ts`):
 
-- Mỗi ván một người làm cái, bốc ngẫu nhiên và không ai làm cái hai ván liền. Nhà con đặt tổng cộng 10–100 vào sáu ô trong thời gian một lượt, cả bàn thấy phỉnh ngay khi đặt.
+- Mỗi ván một người làm cái, bốc ngẫu nhiên và không ai làm cái hai ván liền. Nhà con đặt theo bội số 10 vào sáu ô, tối đa bằng số dư đầu ván. Cả bàn thấy phỉnh ngay khi đặt.
+- Chọn phỉnh 10, 20, 50, 100, 200, 500 hoặc 1.000 rồi chạm ô để đặt thêm. Chọn Tất tay rồi chạm một ô để đặt toàn bộ phần còn lại, giữ lại số lẻ dưới 10. Xóa để đặt lại trước khi hết giờ.
 - Bàn tự chạy liên tục, không ai phải bấm: hết giờ đặt (15, 30 hoặc 60 giây, chọn ở phòng chờ) thì xóc 2,6 giây, mở bát, phát chip, 6 giây sau sang ván mới. Không có bảng thắng thua.
 - Đặt tới đâu tính tới đó, không đặt thì nghỉ ván đó. Ba ván liền không người thật nào đặt thì bàn tự nghỉ, về phòng chờ.
 - Bàn ăn xu: ai không đủ xu thì ngồi ngoài, những người còn lại chơi tiếp. Chủ phòng về phòng chờ được lúc đang phát chip.
@@ -275,6 +276,12 @@ Lô tô (`loto/game.ts`):
 - Tùy chọn máy dò giúp thì chỉ còn phải hô.
 
 Poker (`poker/game.ts`): hết chip thì ván sau được cấp lại 1.000.
+
+Độ khó của bot ở ba trò cờ:
+
+- Trong phòng chờ chơi vui, chủ phòng chọn **Dễ**, **Vừa** (mặc định) hoặc **Khó**. Mức này dùng chung cho Cờ tướng, Ca rô và Ô ăn quan, kể cả khi bot đi thay. Bàn ăn xu không thêm được bot và khi cần đi thay sẽ dùng mức Vừa.
+- Cờ tướng chọn hướng khai cuộc từ Pháo đầu, lên mã, tiến tốt hoặc Phi tượng. Bot thay đổi ưu tiên giữa tấn công, phát triển quân và giữ thế theo ván. Mức Dễ chủ yếu xem nước đáp của đối thủ, mức Vừa tính sâu thêm cho nhóm nước dẫn đầu, mức Khó xem xét nhiều phương án hơn.
+- Ca rô mở quanh tâm bàn và tìm cơ hội tạo hai đường thắng. Ô ăn quan cân nhắc cả điểm đã ăn, số dân còn lại và số ô có thể rải. Bot có thể chọn khác nhau giữa những nước gần điểm.
 
 Cờ tướng (`cotuong/game.ts`):
 

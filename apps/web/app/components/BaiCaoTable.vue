@@ -95,14 +95,20 @@ const rows = computed(() => {
       @back="emit('back')"
     >
       <template #seat="{ seat }">
-        <MiniCards v-if="!game.folded[seat]" :count="3" :faces="game.result?.shown[seat]" />
+        <div class="seat-table">
+          <MiniCards v-if="!game.folded[seat]" :count="3" :faces="game.result?.shown[seat]" />
+          <ChipStack v-if="game.stacks[seat]! > 0" :amount="game.stacks[seat]!" mode="stack" class="seat-stack" />
+        </div>
       </template>
       <template #bet="{ seat }">
         <span :class="{ 'has-bet': !game.result && !game.folded[seat] && !isAllIn(seat) }">cược {{ game.bets[seat] }}</span>
       </template>
 
       <template #center>
-        <p :key="game.pot" class="pot">{{ words.pot }} {{ game.pot }}</p>
+        <div class="pot-area">
+          <ChipStack v-if="game.pot > 0" :amount="game.pot" mode="pot" />
+          <p :key="game.pot" class="pot">{{ words.pot }} {{ game.pot }}</p>
+        </div>
         <p class="ante">{{ words.ante }}</p>
       </template>
 
@@ -112,14 +118,17 @@ const rows = computed(() => {
 
       <template #hand>
         <div class="own" :class="{ out: game.folded[game.you] }">
-          <div class="cards">
-            <button
-              v-for="(card, i) in game.hand" :key="card" class="lift" :disabled="faceUp(i)"
-              :aria-label="faceUp(i) ? cardLabel(card) : `Lật lá ${i + 1}`" @click="peek(i)"
-            >
-              <PlayingCard v-if="faceUp(i)" class="flip" :card="card" />
-              <CardBack v-else />
-            </button>
+          <div class="own-row">
+            <ChipStack v-if="game.stacks[game.you]! > 0" :amount="game.stacks[game.you]!" mode="stack" class="mine-stack" />
+            <div class="cards">
+              <button
+                v-for="(card, i) in game.hand" :key="card" class="lift" :disabled="faceUp(i)"
+                :aria-label="faceUp(i) ? cardLabel(card) : `Lật lá ${i + 1}`" @click="peek(i)"
+              >
+                <PlayingCard v-if="faceUp(i)" class="flip" :card="card" />
+                <CardBack v-else />
+              </button>
+            </div>
           </div>
           <p class="info" aria-live="polite">
             <strong v-if="mine">{{ mine }}</strong>
@@ -141,11 +150,14 @@ const rows = computed(() => {
 </template>
 
 <style scoped>
+.pot-area { display: grid; justify-items: center; gap: 4px; }
 .pot { font-size: 24px; font-weight: 800; animation: bump 0.35s ease-out; }
 @keyframes bump { 40% { transform: scale(1.18); } }
 .ante { font-size: 14px; }
 .line { margin-top: 6px; font-size: 15px; font-weight: 600; }
+.seat-table { display: flex; align-items: center; justify-content: center; gap: 6px; max-width: 100%; }
 .own { --cw: clamp(66px, 19vw, 92px); display: grid; justify-items: center; align-content: start; gap: 8px; }
+.own-row { display: flex; align-items: center; justify-content: center; gap: 12px; }
 .own.out .cards { opacity: 0.45; }
 .info { display: flex; align-items: center; gap: 14px; min-height: 32px; font-weight: 600; }
 .info strong { font-size: 20px; }
@@ -158,17 +170,34 @@ const rows = computed(() => {
 @media (hover: hover) {
   .lift:hover:not(:disabled) { transform: translateY(-6px); }
 }
+@media (max-width: 899px), (max-height: 500px) {
+  .seat-table :deep(.chips.chip-stack) { --w: 12px; --step: 1.5px; }
+  :deep(.crowd .seat-table .chips.chip-stack) { display: none; }
+}
+@media (max-width: 599px) and (max-height: 740px) {
+  :deep(.table:has(.raise)) .pot-area .chips.chip-pot { display: none; }
+}
 @media (max-width: 599px) {
   /* Dưới bài còn một dòng chữ, bảng tố phải nằm trên cả hai. */
   :deep(.table) { --own-extra: 40px; }
   /* Bàn đông: giữa bàn hẹp, dòng này vẫn phải vừa một hàng. */
   :deep(.crowd .pot) { font-size: 17px; white-space: nowrap; }
+  .pot-area :deep(.chips.chip-pot) { --w: 18px; --step: 2px; gap: 4px; }
+  :deep(.crowd .pot-area .chips.chip-pot) { --w: 15px; --step: 1.5px; gap: 3px; }
+  .own-row :deep(.chips.chip-stack) { --w: 14px; --step: 1.5px; }
+}
+@media (min-width: 900px) and (min-height: 501px) {
+  .pot-area :deep(.chips.chip-pot) { --w: 28px; --step: 3px; gap: 7px; }
+  :deep(.crowd .seat-table .chips.chip-stack) { --w: 15px; --step: 1.8px; }
 }
 @media (min-width: 600px) and (max-height: 500px) {
   /* Chữ nằm bên trái bài, bên phải để dành cho bảng tố. */
   .own { --cw: 56px; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; }
-  .cards { grid-area: 1 / 2; }
+  .own-row { grid-area: 1 / 2; gap: 10px; }
   .info { grid-area: 1 / 1; justify-self: end; flex-direction: column; align-items: end; gap: 4px; }
   .pot { font-size: 20px; }
+  .pot-area :deep(.chips.chip-pot) { --w: 16px; --step: 1.8px; gap: 3px; }
+  .own-row :deep(.chips.chip-stack) { --w: 14px; --step: 1.5px; }
+  :deep(.table:has(.raise)) .own-row .chips.chip-stack { display: none; }
 }
 </style>

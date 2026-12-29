@@ -114,7 +114,7 @@ onMounted(() => {
       />
     </ChatDock>
 
-    <p v-else class="notice" role="status">Đang vào phòng {{ code }}…</p>
+    <p v-else class="notice joining" role="status">Đang vào phòng {{ code }}…</p>
 
     <p v-if="status === 'reconnecting'" class="toast" role="status">Mất mạng, đang nối lại. Bot đánh thay bạn trong lúc chờ.</p>
     <p v-else-if="notice" class="toast" role="alert">{{ notice }}</p>
@@ -124,6 +124,11 @@ onMounted(() => {
 <style scoped>
 main { position: relative; min-height: 100%; overflow: clip; isolation: isolate; }
 .notice { position: absolute; top: 50%; left: 50%; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 16px; width: min(100% - 32px, 380px); max-height: calc(100dvh - 16px); padding: 28px 22px; overflow-y: auto; border-radius: 22px; background: var(--paper); box-shadow: 0 18px 40px rgb(10 8 40 / 38%); text-align: center; translate: -50% -50%; }
+.joining::before { content: ""; width: 32px; height: 32px; border: 4px solid var(--gold); border-top-color: var(--red); border-radius: 50%; }
+@media (prefers-reduced-motion: no-preference) {
+  .joining::before { animation: spin 0.8s linear infinite; }
+}
+@keyframes spin { to { transform: rotate(1turn); } }
 h1 { font: 400 25px/1.3 var(--display); color: var(--red); }
 label:has(> input:not([type='radio'])) { display: grid; gap: 6px; width: 100%; text-align: left; font-weight: 600; }
 input { min-height: 52px; padding: 0 14px; border: 2px solid #cfc8e6; border-radius: 14px; background: #fff; font-size: 18px; }

@@ -1,3 +1,6 @@
+/** Mức suy tính cho bot các trò chơi trên bàn cờ. */
+export type BotLevel = 'easy' | 'medium' | 'hard'
+
 /** Trả về số nguyên ngẫu nhiên trong [0, max). Server truyền `crypto.randomInt`. */
 export type RandomInt = (max: number) => number
 

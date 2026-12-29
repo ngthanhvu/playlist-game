@@ -126,8 +126,8 @@ function scoresOf(state: XiDachState): number[] {
 const waitingSeats = (state: Pick<XiDachState, 'settled' | 'dealer'>) =>
   state.settled.flatMap((score, seat) => (score === null && seat !== state.dealer ? [seat] : []))
 
-/** Nhà cái xét riêng từng người được khi đã đủ tuổi mà vẫn còn rút được; không thì chỉ còn xét hết. */
-export const canCheckXiDach = (hand: readonly Card[]): boolean => canStandXiDach(hand, true) && canDrawXiDach(hand)
+/** Khi được xét hết, nhà cái cũng có thể xét riêng từng nhà con. */
+export const canCheckXiDach = (hand: readonly Card[]): boolean => canStandXiDach(hand, true)
 
 /** Chuyển sang nhà con kế tiếp còn phải rút, hết thì tới nhà cái. Sửa trực tiếp `state` (đã là bản sao). */
 function advance(state: XiDachState, from: number): void {
@@ -237,8 +237,7 @@ export const xiDach = {
     if (move.type === 'check') {
       if (!dealer) throw new IllegalMoveError('Chỉ nhà cái được xét bài')
       if (!waitingSeats(state).includes(move.seat)) throw new IllegalMoveError('Người này không còn bài để xét')
-      if (!canStandXiDach(hand, true)) throw new IllegalMoveError(`Chưa đủ tuổi, cần ít nhất ${STAND_MIN.dealer} điểm`)
-      if (!canDrawXiDach(hand)) throw new IllegalMoveError('Không rút được nữa thì xét cả bàn')
+      if (!canCheckXiDach(hand)) throw new IllegalMoveError(`Chưa đủ tuổi, cần ít nhất ${STAND_MIN.dealer} điểm`)
       next.settled[move.seat] = compareWithDealer(state, move.seat)
       if (waitingSeats(next).length === 0) next.phase = 'over'
       return next

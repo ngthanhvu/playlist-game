@@ -54,17 +54,18 @@ const quiet = computed(() => !props.active && !props.note && (props.seat.bot || 
   width: min(100%, 160px);
   min-width: 0;
   padding: 6px;
-  border-radius: 16px;
-  background: var(--night);
-  color: #fff;
+  border-radius: 18px;
+  background: rgb(20 29 25 / 82%);
+  backdrop-filter: blur(8px);
+  color: #f8f3e8;
   text-align: center;
-  box-shadow: 0 0 0 2px rgb(255 255 255 / 16%), 0 6px 14px rgb(10 8 40 / 35%);
+  box-shadow: 0 0 0 1.5px rgb(246 205 118 / 26%), 0 8px 18px rgb(0 0 0 / 34%);
   transition: box-shadow 0.25s, background-color 0.25s;
 }
 /* Chạm vào khung để ném đồ. */
 .poke { position: absolute; inset: 0; border: 0; border-radius: inherit; background: none; }
 .poke:hover { box-shadow: inset 0 0 0 2px rgb(255 197 61 / 70%); }
-.active .box { box-shadow: 0 0 0 3px var(--gold), 0 0 26px rgb(255 197 61 / 60%); }
+.active .box { box-shadow: 0 0 0 2.5px var(--gold), 0 0 24px rgb(255 197 61 / 48%); }
 .dim .text { opacity: 0.62; }
 .dim .face:not(:has(.winner-cup)) { filter: grayscale(0.85) brightness(0.75); }
 /* Tới lượt thì có vòng thời gian quanh nhân vật, và nhân vật nhấp nhổm. */
@@ -82,7 +83,7 @@ const quiet = computed(() => !props.active && !props.note && (props.seat.bot || 
 @keyframes think { to { transform: translateY(-2px) rotate(4deg); } }
 .note { display: inline-block; max-width: 100%; overflow: hidden; padding: 0 9px; border-radius: 99px; background: #fff; color: var(--ink); font-weight: 800; text-overflow: ellipsis; vertical-align: top; animation: pop 0.3s cubic-bezier(0.3, 1.8, 0.5, 1); }
 @keyframes pop { from { transform: scale(0); } }
-.score { color: var(--gold); }
+.score { color: #f6cd76; }
 /* Giữ chỗ kể cả khi hết bài, để bàn không nhảy. */
 .cards { display: flex; align-items: center; justify-content: center; max-width: 100%; min-width: 0; min-height: calc(var(--mini) * 1.4); font-weight: 800; line-height: 1.2; }
 .text { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; }

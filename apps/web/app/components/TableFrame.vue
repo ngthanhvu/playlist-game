@@ -169,14 +169,18 @@ onMounted(() => {
   height: 100dvh;
   overflow: hidden;
   isolation: isolate;
-  background: radial-gradient(ellipse 90% 70% at 50% 40%, var(--sky-a), var(--sky-b));
-  color: #fff;
+  background:
+    radial-gradient(circle at 16% 8%, rgb(255 184 77 / 16%), transparent 34%),
+    radial-gradient(circle at 84% 8%, rgb(255 184 77 / 16%), transparent 34%),
+    radial-gradient(ellipse 90% 70% at 50% 40%, var(--sky-a), var(--sky-b));
+  color: #f8f3e8;
   padding: calc(20px + env(safe-area-inset-top)) max(10px, env(safe-area-inset-right))
     calc(20px + env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
 }
 .corner { display: flex; justify-content: space-between; gap: 12px; padding: 4px 4px 8px; }
 .corner { align-items: center; }
-.corner .leave { position: relative; min-height: 36px; padding: 0 12px; margin-block: -6px; }
+.corner .leave { position: relative; min-height: 36px; padding: 0 14px; margin-block: -6px; border-radius: 999px; background: rgb(20 29 25 / 80%); backdrop-filter: blur(8px); color: #f6cd76; box-shadow: 0 0 0 1.5px rgb(246 205 118 / 26%), 0 6px 14px rgb(0 0 0 / 28%); }
+.corner .leave:hover { box-shadow: 0 0 0 1.5px var(--gold), 0 6px 16px rgb(0 0 0 / 32%); }
 .corner .leave::after { content: ''; position: absolute; inset: -6px; }
 .corner > * { white-space: nowrap; }
 .where { display: flex; align-items: center; gap: 8px; }
@@ -184,6 +188,8 @@ onMounted(() => {
 .tools { display: flex; gap: 10px; }
 /* Nút cao hơn dòng chữ, nhưng không đẩy bàn xuống. */
 .tools { margin-block: -6px; }
+.tools > :deep(button), .tools > :slotted(button) { border-radius: 999px; background: rgb(20 29 25 / 80%); backdrop-filter: blur(8px); box-shadow: 0 0 0 1.5px rgb(246 205 118 / 26%), 0 6px 14px rgb(0 0 0 / 28%); }
+.tools > :deep(button:hover), .tools > :slotted(button:hover) { box-shadow: 0 0 0 1.5px var(--gold), 0 6px 16px rgb(0 0 0 / 32%); }
 
 /* Tối đa 3 đối thủ trên điện thoại: một hàng phía trên. */
 .opponents { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 8px; justify-items: center; }
@@ -200,17 +206,23 @@ onMounted(() => {
 /* Cúp của người về nhất, đội lệch trên đầu nhân vật. */
 .face > .winner-cup { position: absolute; top: -9px; left: -9px; width: max(22px, calc(var(--avatar) * 0.52)); rotate: -16deg; animation: crown 0.55s cubic-bezier(0.3, 1.9, 0.5, 1); }
 @keyframes crown { from { transform: translateY(-26px) scale(0); } }
-.me b { font-weight: 600; color: var(--gold); }
+.me b { font-weight: 600; color: #f6cd76; }
 .who { overflow: hidden; text-overflow: ellipsis; }
 .hint { grid-column: 1 / -1; grid-row: 1; min-height: 24px; text-align: center; font-weight: 600; }
 .mine { min-width: 0; }
-.hint > :first-child:not(:empty) { display: inline-block; padding: 1px 14px; border-radius: 99px; background: var(--night); }
-.mine.active .hint > :first-child { background: var(--gold); color: var(--ink); font-weight: 800; animation: call 0.4s cubic-bezier(0.3, 1.8, 0.5, 1); }
+.hint > :first-child:not(:empty) { display: inline-block; padding: 2px 14px; border-radius: 999px; background: rgb(20 29 25 / 82%); box-shadow: 0 0 0 1px rgb(246 205 118 / 22%); }
+.mine.active .hint > :first-child { background: linear-gradient(180deg, #f9c851, #e5a324); color: #241707; font-weight: 800; box-shadow: 0 4px 12px rgb(245 179 44 / 28%); animation: call 0.4s cubic-bezier(0.3, 1.8, 0.5, 1); }
 @keyframes call { from { transform: scale(0.7); } }
-.clock { display: inline-block; min-width: 2.4em; margin-left: 6px; padding: 0 6px; border-radius: 6px; background: var(--night); color: #fff; font-weight: 800; font-variant-numeric: tabular-nums; }
-.clock.low { background: var(--red); animation: beat 0.5s ease-in-out infinite alternate; }
+.clock { display: inline-block; min-width: 2.4em; margin-left: 6px; padding: 2px 8px; border-radius: 999px; background: rgb(20 29 25 / 82%); box-shadow: 0 0 0 1px rgb(246 205 118 / 22%); color: #f8f3e8; font-weight: 800; font-variant-numeric: tabular-nums; }
+.clock.low { background: var(--red); box-shadow: none; color: #fff; animation: beat 0.5s ease-in-out infinite alternate; }
 @keyframes beat { to { transform: scale(1.14); } }
 .actions { display: flex; flex-wrap: wrap; justify-content: end; gap: 8px; }
+.actions :deep(.btn) { border-radius: 999px; }
+.actions :deep(.btn:not(.plain):not(.hot):not(:disabled)) { background: linear-gradient(180deg, #f9c851, #e5a324); color: #241707; --side: #9f670a; box-shadow: inset 0 1.5px 0 rgb(255 255 255 / 45%), 0 4px 0 var(--side), 0 8px 16px rgb(0 0 0 / 26%); }
+.actions :deep(.btn:not(.plain):not(.hot):hover:not(:disabled)) { filter: brightness(1.06); }
+.actions :deep(.btn.plain:not(:disabled)) { background: rgb(255 248 232 / 14%); color: #f8f3e8; --side: rgb(0 0 0 / 35%); box-shadow: inset 0 0 0 1.5px rgb(255 248 232 / 22%), 0 3px 0 var(--side); backdrop-filter: blur(6px); }
+.actions :deep(.btn.plain:hover:not(:disabled)) { background: rgb(255 248 232 / 22%); }
+.actions :deep(.btn:disabled) { background: rgb(255 248 232 / 8%); color: rgb(248 243 232 / 42%); box-shadow: inset 0 0 0 1px rgb(255 248 232 / 12%); }
 
 /* Từ 4 đối thủ: ngồi quanh bàn. Cột trái, người đối diện và giữa bàn, cột phải; mình ở dưới. */
 .crowd { grid-template-columns: 74px minmax(0, 1fr) 74px; column-gap: 6px; }
@@ -347,8 +359,10 @@ onMounted(() => {
   .table .mine { grid-area: 3 / 1 / 4 / 4; }
   .side :deep(.seat) { flex-direction: row; gap: 12px; width: auto; }
   .right :deep(.seat) { flex-direction: row-reverse; }
-  .few :deep(.seat) { --avatar: 58px; --mini: 46px; }
+  .few :deep(.seat) { --avatar: 48px; --mini: 42px; --line: 0px; }
   .side :deep(.box) { flex: none; width: 150px; }
+  /* Bàn ít người trên máy tính: thẻ ghế dạng viên thuốc ngang cho mặt bàn thoáng. */
+  .few .side :deep(.box) { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px; width: auto; min-width: 156px; max-width: 220px; padding: 7px 16px 7px 8px; border-radius: 999px; text-align: left; }
   /* Người ngồi đối diện: khung ở đúng giữa, bài bên phải. */
   .few .across :deep(.seat) { display: grid; grid-template-columns: 1fr auto 1fr; justify-items: start; }
   .few .across :deep(.box) { grid-column: 2; }
@@ -359,6 +373,7 @@ onMounted(() => {
   .crowd.table .across { justify-content: space-around; gap: 4px; }
   .crowd .side :deep(.seat) { max-width: 100%; }
   .crowd :deep(.seat) { --avatar: 50px; --mini: 38px; }
+  .crowd :deep(.chip-stack) { --w: 16px; }
   .crowd .side :deep(.box) { width: clamp(112px, 11vw, 140px); }
   .crowd .across :deep(.seat) { flex: 0 1 auto; width: clamp(82px, 9.4vw, 132px); flex-direction: column; gap: 8px; }
   .crowd .across :deep(.box) { width: 100%; }

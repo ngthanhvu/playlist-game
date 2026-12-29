@@ -18,7 +18,13 @@ const marks = computed(() => new Map(props.groups?.flatMap((group, at) => group.
 
 <template>
   <ul class="hand" aria-label="Bài của bạn" :style="{ '--cols': columns }">
-    <li v-for="card in cards" :key="card" :data-card="card" :class="marks.get(card)">
+    <li
+      v-for="(card, i) in cards"
+      :key="card"
+      :data-card="card"
+      :class="marks.get(card)"
+      :style="{ '--pos': cards.length > 1 ? (2 * i) / (cards.length - 1) - 1 : 0 }"
+    >
       <button :aria-pressed="pressed?.(card)" :aria-label="label(card)" @click="$emit('pick', card)">
         <slot :card="card" />
       </button>
@@ -53,8 +59,8 @@ button[aria-pressed='true'] :deep(.card) { outline: 3px solid var(--gold); }
     min-height: calc(var(--cw) * 1.42);
     padding: 0;
   }
-  /* Nhiều lá thì các lá tự co chỗ, lá cuối luôn hiện đủ. */
-  li { flex: 0 1 calc(var(--cw) * 0.7); min-width: 0; }
+  /* Nhiều lá thì các lá tự co chỗ, lá cuối luôn hiện đủ. Xòe nhẹ hình quạt như cầm bài thật. */
+  li { flex: 0 1 calc(var(--cw) * 0.7); min-width: 0; transform: rotate(calc(var(--pos, 0) * 3deg)) translateY(calc(var(--pos, 0) * var(--pos, 0) * 5px)); transform-origin: 50% 100%; }
   li:last-child { flex: 0 0 var(--cw); }
   .first { margin-left: 10px; }
 }

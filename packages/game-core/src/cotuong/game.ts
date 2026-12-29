@@ -16,6 +16,8 @@ export interface CoTuongView {
   turn: number | null
   check: boolean
   last: Step | null
+  /** Nước trước đó của bên sắp đi. */
+  previous: Step | null
   result: { winner: number | null; scores: number[]; reason: string } | null
 }
 
@@ -88,7 +90,7 @@ export function coTuongSteps(board: number[], side: number) {
 /** Dựng thế cờ có đủ hai tướng. */
 export function coTuongPosition(board: number[], red = 0, turn = red): CoTuongState {
   if (board.length !== 90 || !board.includes(1) || !board.includes(-1)) throw new RangeError('Thế cờ không hợp lệ')
-  return { board, red, turn, last: null, result: null, check: inCheck(board, turn === red ? 1 : -1), history: [key(board, turn)] }
+  return { board, red, turn, previous: null, last: null, result: null, check: inCheck(board, turn === red ? 1 : -1), history: [key(board, turn)] }
 }
 
 function finish(state: CoTuongState, winner: number | null, reason: string): CoTuongState {
@@ -129,7 +131,7 @@ export const coTuong = {
     const check = inCheck(board, side)
     const position = key(board, turn)
     const history = state.board[move.to] ? [position] : [...state.history, position]
-    const next = { ...state, board, turn, last: move, check, history }
+    const next = { ...state, board, turn, previous: state.last, last: move, check, history }
     if (!coTuongSteps(board, side).length) return finish(next, player, check ? 'Chiếu bí' : 'Bí nước')
     if (history.filter((k) => k === position).length >= 3) return finish(next, null, 'Lặp thế ba lần')
     if (history.length > 120) return finish(next, null, '120 lượt không ăn quân')

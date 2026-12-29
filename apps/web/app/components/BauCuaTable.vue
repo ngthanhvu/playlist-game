@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { BAUCUA_DICE, BAUCUA_FACES, BET_MAX, BET_MIN, totalBet, type BauCuaMove, type BauCuaView } from '@game/core'
+import { BAUCUA_DICE, BAUCUA_FACES, BET_MIN, bauCuaLimit, totalBet, type BauCuaMove, type BauCuaView } from '@game/core'
 import type { RoomView } from '@game/shared'
 
 const props = defineProps<{ room: RoomView; view: BauCuaView }>()
@@ -16,21 +16,28 @@ const active = computed(() => {
 })
 
 // --- Đặt cược: chọn phỉnh rồi chạm vào ô, cả bàn thấy ngay ---
-const VALUES = [BET_MIN, 20, 50]
-const chip = ref(BET_MIN)
+const VALUES = [BET_MIN, 20, 50, 100, 200, 500, 1000]
+const chip = ref<number | 'all'>(BET_MIN)
 const empty = () => BAUCUA_FACES.map(() => 0)
 /** Giữ riêng ở máy mình để chạm nhanh không phải chờ server trả lời. */
 const draft = ref([...(game.value.bets[game.value.you] ?? empty())])
-watch(() => props.room.round, () => (draft.value = empty()))
+watch(() => props.room.round, () => {
+  draft.value = [...(game.value.bets[game.value.you] ?? empty())]
+  chip.value = BET_MIN
+})
 const spent = computed(() => totalBet(draft.value))
-const left = computed(() => Math.floor(Math.min(BET_MAX, game.value.bank[game.value.you]!) / BET_MIN) * BET_MIN - spent.value)
+const left = computed(() => bauCuaLimit(game.value.bank[game.value.you]!) - spent.value)
+const amount = computed(() => chip.value === 'all' ? left.value : chip.value)
 function put(face: number) {
-  if (!betting.value || left.value <= 0) return
-  draft.value[face]! += Math.min(chip.value, left.value)
+  if (!betting.value || left.value <= 0 || amount.value > left.value) return
+  draft.value[face]! += amount.value
+  // Trở về phỉnh nhỏ nhất nếu không đủ đặt thêm cùng mệnh giá.
+  if (chip.value === 'all' || chip.value > left.value) chip.value = BET_MIN
   send()
 }
 function clear() {
   draft.value = empty()
+  chip.value = BET_MIN
   send()
 }
 const send = () => emit('move', { type: 'bet', bets: [...draft.value], done: false })
@@ -41,7 +48,7 @@ const others = computed(() =>
   BAUCUA_FACES.map((_, face) => game.value.bets.reduce((sum, bets, seat) => sum + (seat === game.value.you ? 0 : (bets?.[face] ?? 0)), 0)),
 )
 /** Màu phỉnh theo số tiền trong chồng. */
-const chipOf = (amount: number) => [100, 50, 20].find((value) => amount >= value) ?? BET_MIN
+const chipOf = (amount: number) => VALUES.findLast((value) => amount >= value) ?? BET_MIN
 
 // Phỉnh của người khác bay từ ghế họ tới đúng ô.
 const root = useTemplateRef('root')
@@ -63,7 +70,11 @@ const cellLabel = (face: number) =>
 const hint = computed(() => {
   const { phase } = game.value
   if (phase === 'bet') {
-    if (betting.value) return left.value > 0 ? `Chạm ô đặt, còn ${left.value}` : 'Đặt hết mức rồi, chờ xóc'
+    if (betting.value) {
+      if (!left.value) return spent.value ? 'Đã đặt hết, chờ xóc' : 'Chưa đủ một phỉnh'
+      const balance = formatXu(left.value)
+      return chip.value === 'all' ? `Chọn ô tất tay ${balance}` : `Chạm ô đặt, còn ${balance}`
+    }
     return isDealer.value ? 'Bạn làm cái, chờ nhà con đặt' : 'Chờ hết giờ đặt'
   }
   return phase === 'shake' ? 'Hết giờ đặt, đang xóc bát…' : 'Phát chip, chuẩn bị ván mới'
@@ -96,8 +107,8 @@ const quiet = computed(() => game.value.bets.map(() => 0))
         <div class="board">
           <div class="mat" role="group" aria-label="Bàn bầu cua" aria-live="off">
             <button
-              v-for="(name, face) in BAUCUA_FACES" :key="face" class="cell" :class="{ hit: hits(face), miss: game.dice && !hits(face) }"
-              :disabled="!betting || left === 0" :aria-label="cellLabel(face)" @click="put(face)"
+              v-for="(name, face) in BAUCUA_FACES" :key="face" class="cell" :class="{ large: mine[face]! >= 1000 || others[face]! >= 1000, hit: hits(face), miss: game.dice && !hits(face) }"
+              :disabled="!betting || left === 0 || amount > left" :aria-label="cellLabel(face)" @click="put(face)"
             >
               <BauCuaArt :face="face" />
               <span class="name">{{ name }}</span>
@@ -119,8 +130,10 @@ const quiet = computed(() => game.value.bets.map(() => 0))
           <div class="values" role="radiogroup" aria-label="Phỉnh">
             <button
               v-for="value in VALUES" :key="value" class="chip" :class="{ on: chip === value }" :data-value="value"
-              role="radio" :aria-checked="chip === value" :aria-label="`Phỉnh ${value}`" @click="chip = value"
-            >{{ value }}</button>
+              role="radio" :disabled="value > left" :aria-checked="chip === value" :aria-label="`Phỉnh ${value}`" @click="chip = value"
+            >{{ formatXu(value) }}</button>
+            <button class="all" :class="{ on: chip === 'all' }" role="radio" :aria-checked="chip === 'all'"
+              :disabled="!left" @click="chip = 'all'">Tất tay</button>
           </div>
           <button class="btn plain" :disabled="spent === 0" @click="clear">Xóa</button>
         </template>
@@ -160,7 +173,13 @@ p { font-weight: 800; text-align: center; }
 
 .wait { align-self: center; padding: 4px 12px; border-radius: 99px; background: var(--night); font-weight: 600; white-space: nowrap; }
 .wait b { display: inline-block; min-width: 2em; color: var(--gold); font-variant-numeric: tabular-nums; }
-.values { display: flex; gap: 6px; }
+.values { display: flex; align-items: center; gap: 7px; }
+.values button:disabled { opacity: 0.5; transform: none; }
+.all { width: 50px; height: 48px; padding: 0 4px; border: 0; border-radius: 14px; background: var(--red); color: white; font: 800 14px/1.1 var(--body); box-shadow: 0 4px var(--red-deep); }
+.chip[data-value="200"] { --c: #9836a2; }
+.chip[data-value="500"] { --c: #a34b0b; }
+.chip[data-value="1000"] { --c: #08657a; }
+.values .chip[data-value="1000"] { font-size: 12px; }
 .values .chip { width: 50px; height: 50px; }
 .values .on { outline: 3px solid var(--gold); outline-offset: 2px; }
 
@@ -181,6 +200,19 @@ p { font-weight: 800; text-align: center; }
 .pile { box-shadow: 0 3px 0 color-mix(in srgb, var(--c), #000 35%), 0 4px 0 #fff, 0 7px 0 color-mix(in srgb, var(--c), #000 35%), 0 9px 8px rgb(0 0 0 / 40%); }
 .stake { right: 5%; outline: 3px solid var(--gold); }
 .others { left: 5%; }
+/* Tách hai khoản lớn theo chiều dọc để đọc được cả hai trên ô hẹp. */
+.cell.large .put {
+  width: max-content;
+  min-width: 32px;
+  height: clamp(16px, 9cqh, 26px);
+  padding: 0 5px;
+  border-radius: 20px;
+  background: var(--c);
+  font-size: clamp(10px, 4.5cqw, 14px);
+  box-shadow: 0 2px 0 #1d1a3d66;
+}
+.cell.large .others { top: 4%; }
+.cell.large .stake { top: 43%; outline-width: 2px; }
 @keyframes drop { from { transform: translateY(-14px) scale(1.4); } }
 .times { position: absolute; display: grid; place-items: center; min-width: 32px; height: 26px; padding: 0 6px; border-radius: 99px; font-size: 14px; font-weight: 800; }
 .times { right: 4px; bottom: 4px; background: var(--ink); color: var(--gold); }
@@ -215,8 +247,6 @@ p { font-weight: 800; text-align: center; }
   .baucua { --wide: 440px; }
   .baucua :deep(.center p) { font-size: 13px; line-height: 1.2; }
   .name { font-size: 12px; }
-  .values { gap: 4px; }
-  .values .chip { width: 42px; height: 42px; }
 }
 /* Máy rất nhỏ (320×568): nhường chỗ cho ghế bàn đông. */
 @media (max-width: 599px) and (max-height: 600px) {
@@ -226,9 +256,26 @@ p { font-weight: 800; text-align: center; }
   .crowd .stake { right: 3px; left: auto; outline-width: 2px; }
   .baucua :deep(.bar) { row-gap: 2px; margin-bottom: 8px; }
   .baucua :deep(.actions) { flex-wrap: nowrap; gap: 6px; min-height: 42px; }
-  .values { gap: 4px; }
-  .values .chip { width: 38px; height: 38px; font-size: 13px; }
   .btn { min-height: 40px; padding: 0 10px; font-size: 14px; white-space: nowrap; }
   .name { font-size: 12px; }
+}
+/* Bốn cột trên màn hẹp để chạm được cả tám lựa chọn. */
+@media (max-width: 599px) {
+  .values { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .values .chip, .values .all { width: 42px; height: 42px; font-size: 13px; }
+  .baucua :deep(.actions) { flex-wrap: nowrap; gap: 12px; }
+}
+@media (min-width: 600px) {
+  .baucua :deep(.bar) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
+  .baucua :deep(.actions) { align-items: center; }
+}
+@media (min-width: 600px) and (max-width: 899px) {
+  .baucua :deep(.bar) { grid-template-columns: minmax(0, 1fr) auto; row-gap: 2px; }
+  .baucua :deep(.hint) { grid-area: 1 / 1; font-size: 12px; }
+  .baucua :deep(.me) { grid-area: 2 / 1; --avatar: 26px; font-size: 12px; }
+  .baucua :deep(.actions) { grid-area: 1 / 2 / 3 / 3; }
+  .values { gap: 5px; }
+  .values .chip, .values .all { width: 39px; height: 40px; font-size: 13px; }
+  .values .chip[data-value="1000"] { font-size: 10px; }
 }
 </style>

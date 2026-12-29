@@ -22,6 +22,7 @@ export default defineNuxtConfig({
   compatibilityDate: '2026-12-01',
   // Bàn chơi chỉ sống trong trình duyệt, không có gì để render trước trên server.
   ssr: false,
+  spaLoadingTemplate: './spa-loading-template.html',
   devtools: { enabled: false },
   telemetry: false,
   css: [

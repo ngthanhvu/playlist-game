@@ -1,9 +1,13 @@
 import { IllegalMoveError, type Game } from '../game'
-import { BET_MAX, BET_MIN, BET_STEP, pickDealer } from '../xidach/game'
+import { BET_MIN, BET_STEP, pickDealer } from '../xidach/game'
 
 /** Sáu ô trên bàn, cũng là sáu mặt xúc xắc, xếp như tờ bầu cua: hàng trên rồi hàng dưới. */
 export const BAUCUA_FACES = ['Nai', 'Bầu', 'Gà', 'Cá', 'Cua', 'Tôm'] as const
 export const BAUCUA_DICE = 3
+
+/** Phần số dư đặt được, giữ lại số lẻ chưa đủ một phỉnh. */
+export const bauCuaLimit = (bank: number) => Math.max(0, Math.floor(bank / BET_STEP) * BET_STEP)
+
 /** Hết giờ đặt thì bát tự xóc chừng này rồi tự mở. */
 export const BAUCUA_SHAKE_MS = 2600
 /** Mở bát, phát chip xong thì chừng này nữa là sang ván mới. */
@@ -74,9 +78,10 @@ export const bauCua = {
 
   legalMoves(state, player): BauCuaMove[] {
     if (!bauCua.activePlayers(state).includes(player)) return []
-    const most = Math.min(BET_MAX, state.bank[player]!)
+    const most = bauCuaLimit(state.bank[player]!)
+    if (!most) return [{ type: 'bet', bets: BAUCUA_FACES.map(() => 0), done: true }]
     return BAUCUA_FACES.flatMap((_, face) =>
-      [BET_MIN, BET_MAX].filter((amount) => amount <= most)
+      (most === BET_MIN ? [most] : [BET_MIN, most])
         .map((amount) => ({ type: 'bet' as const, bets: BAUCUA_FACES.map((_, i) => (i === face ? amount : 0)), done: true })),
     )
   },
@@ -87,12 +92,11 @@ export const bauCua = {
     if (state.phase === 'shake') throw new IllegalMoveError('Đang xóc bát rồi, chờ ván sau nhé')
     if (player === state.dealer) throw new IllegalMoveError('Nhà cái không đặt cược')
     if (state.done[player]) throw new IllegalMoveError('Bạn đã chốt cược rồi')
-    if (bets.length !== BAUCUA_FACES.length || bets.some((amount) => !Number.isInteger(amount) || amount < 0 || amount % BET_STEP !== 0)) {
+    if (bets.length !== BAUCUA_FACES.length || bets.some((amount) => !Number.isSafeInteger(amount) || amount < 0 || amount % BET_STEP !== 0)) {
       throw new IllegalMoveError(`Mỗi ô đặt bội số của ${BET_STEP}`)
     }
     const total = totalBet(bets)
-    if (total > BET_MAX) throw new IllegalMoveError(`Đặt tổng cộng tối đa ${BET_MAX}`)
-    if (total > state.bank[player]!) throw new IllegalMoveError('Bạn không đủ chip')
+    if (total > bauCuaLimit(state.bank[player]!)) throw new IllegalMoveError('Bạn không đủ số dư')
     return {
       ...state,
       bets: state.bets.map((old, seat) => (seat !== player ? old : total > 0 ? [...bets] : null)),

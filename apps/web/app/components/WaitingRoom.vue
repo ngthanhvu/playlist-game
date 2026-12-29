@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { CHESS_MINUTES, GAME_IDS, MATCH_TARGETS, STAKES, TURN_SECONDS, gameInfo, isBetGame, minXu, type GameId, type RoomConfig, type RoomView } from '@game/shared'
+import { BOT_LEVELS, CHESS_MINUTES, GAME_IDS, MATCH_TARGETS, STAKES, TURN_SECONDS, gameInfo, isBetGame, minXu, type GameId, type RoomConfig, type RoomView } from '@game/shared'
 
 const props = defineProps<{ room: RoomView }>()
 const emit = defineEmits<{ config: [change: Partial<RoomConfig>]; addBot: []; remove: [id: number]; start: []; back: []; signedIn: [] }>()
 
+const levelNames = { easy: 'Dễ', medium: 'Vừa', hard: 'Khó' }
 const { aim } = useChat()
 const isHost = computed(() => props.room.host === props.room.you)
 const info = computed(() => gameInfo(props.room.config.game))
@@ -132,6 +133,15 @@ const setOption = (key: string, event: Event) =>
           <option v-for="n in MATCH_TARGETS" :key="n" :value="n">{{ n ? `${n} điểm` : 'Không dừng' }}</option>
         </select>
       </label>
+      <label v-if="!coins && ['cotuong', 'caro', 'oanquan'].includes(room.config.game)" class="turn">
+        <span>Độ khó của bot</span>
+        <select
+          :value="room.config.botLevel" :disabled="locked"
+          @change="emit('config', { botLevel: ($event.target as HTMLSelectElement).value as RoomConfig['botLevel'] })"
+        >
+          <option v-for="level in BOT_LEVELS" :key="level" :value="level">{{ levelNames[level] }}</option>
+        </select>
+      </label>
       <label v-if="room.config.game === 'cotuong'" class="turn">
         <span>Thời gian mỗi bên</span>
         <select
@@ -203,7 +213,7 @@ button.face:hover { transform: scale(1.12) rotate(-6deg); }
 
 .choices { display: grid; flex: 0 1 196px; grid-template: repeat(2, minmax(0, 1fr)) / repeat(var(--cols), minmax(0, 1fr)); gap: 8px; min-height: 116px; }
 .choices label { position: relative; min-height: 0; }
-.choices input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.choices input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .choices input:disabled { cursor: not-allowed; }
 .choices span { display: flex; flex-direction: column; align-items: center; height: 100%; padding: 5px 2px 4px; border-radius: 14px; background: #ece7fb; font-size: 14px; font-weight: 800; line-height: 1.3; text-align: center; transition: background-color 0.15s, transform 0.15s; }
 .choices svg { flex: 1; width: 100%; height: 0; min-height: 0; transition: transform 0.25s cubic-bezier(0.3, 1.8, 0.5, 1); }
@@ -215,7 +225,7 @@ button.face:hover { transform: scale(1.12) rotate(-6deg); }
 /* Kiểu chơi và mức cược, cùng dáng với ô chọn trò chơi. */
 .modes { display: grid; flex: none; grid-template-columns: 1fr 1fr; gap: 8px; }
 .modes label, .stakes label { position: relative; }
-.modes input, .stakes input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.modes input, .stakes input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .modes input:disabled, .stakes input:disabled { cursor: not-allowed; }
 .modes label > span { display: flex; align-items: center; justify-content: center; min-height: 44px; border-radius: 14px; background: #ece7fb; font-weight: 800; transition: background-color 0.15s; }
 .modes .xu { margin-right: 6px; }

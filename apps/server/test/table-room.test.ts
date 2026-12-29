@@ -158,6 +158,16 @@ describe('phòng chờ', () => {
     await host.until((v) => v.members.length === 4 && v.members.filter((m) => m.bot).length === 2)
   })
 
+  it('chủ phòng đổi độ khó của bot, từ chối mức lạ', async () => {
+    const host = await create()
+    await host.until((v) => v.config.botLevel === 'medium')
+    host.room.send('config', { game: 'cotuong', botLevel: 'hard' })
+    await host.until((v) => v.config.game === 'cotuong' && v.config.botLevel === 'hard')
+    host.room.send('config', { botLevel: 'unknown' })
+    await vi.waitFor(() => expect(host.rejected).toEqual(['Yêu cầu không hợp lệ']))
+    expect(host.view.config.botLevel).toBe('hard')
+  })
+
   it('chỉ chủ phòng được điều khiển, chủ rời thì chuyển quyền', async () => {
     const host = await create()
     await host.until((v) => v.members.length === 1)

@@ -94,7 +94,7 @@ onBeforeUnmount(() => clearInterval(timer))
             <span>Mật khẩu phòng (không bắt buộc)</span>
             <input v-model="password" :maxlength="MAX_PASSWORD_LENGTH" autocomplete="off" />
           </label>
-          <button class="btn main" :disabled="busy">Tạo phòng</button>
+          <button class="btn main" :disabled="busy">{{ busy ? 'Đang tạo phòng…' : 'Tạo phòng' }}</button>
           <p v-if="error" class="error" role="alert">{{ error }}</p>
         </form>
 
@@ -149,7 +149,7 @@ header p { margin-top: 8px; text-wrap: balance; font-weight: 600; }
 .tiles { display: grid; flex: 1; grid-template: repeat(2, minmax(0, 1fr)) / repeat(var(--cols), minmax(0, 1fr)); gap: 10px 8px; min-height: 0; padding-bottom: 5px; }
 .tiles label { position: relative; min-height: 0; animation: deal 0.45s cubic-bezier(0.3, 1.5, 0.5, 1) backwards; animation-delay: calc(0.15s + var(--i) * 0.06s); }
 @keyframes deal { from { transform: translateY(40px) rotate(-14deg); opacity: 0; } }
-.tiles input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.tiles input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .tiles span { display: flex; flex-direction: column; align-items: center; gap: 2px; height: 100%; padding: 6px 2px 4px; border-radius: 16px; background: linear-gradient(var(--sky-a), var(--sky-b)); box-shadow: inset 0 0 0 2px rgb(255 255 255 / 22%), 0 5px 0 rgb(10 8 40 / 50%); color: #fff; font-size: 14px; font-weight: 800; line-height: 1.3; text-align: center; transition: transform 0.18s cubic-bezier(0.3, 1.8, 0.5, 1), box-shadow 0.18s; }
 .tiles svg { flex: 1; width: 100%; height: 0; min-height: 0; }
 .tiles input:hover + span { transform: translateY(-3px); }

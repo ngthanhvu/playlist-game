@@ -1,4 +1,5 @@
-import { CARO_CELLS, CARO_SIZE, caroBoard, caroLine, type CaroBoard, type CaroMove, type CaroView, type RandomInt } from '@game/core'
+import { CARO_CELLS, CARO_SIZE, caroBoard, caroLine, type BotLevel, type CaroBoard, type CaroMove, type CaroView, type RandomInt } from '@game/core'
+import { pickClose } from './choice'
 
 /** Năm ô liền nhau, cùng hai ô sát hai đầu (−1 là ngoài bàn). */
 interface Window {
@@ -28,7 +29,6 @@ for (let row = 0; row < CARO_SIZE; row++) {
 /** Giá trị của năm ô chỉ có quân một bên, theo số quân đã có. */
 const WORTH = [0, 1, 12, 120, 1500]
 const WIN = 1_000_000
-const DEPTH = 4
 /** Mỗi tầng chỉ xét chừng này ô đáng đánh nhất. */
 const WIDTH = 8
 
@@ -84,15 +84,15 @@ const winsAt = (board: CaroBoard, cell: number, player: number, blocked: boolean
 }
 
 /** Negamax cắt tỉa alpha-beta. `board` được sửa tại chỗ rồi trả lại như cũ. */
-function search(board: CaroBoard, player: number, blocked: boolean, depth: number, alpha: number, beta: number): number {
+function search(board: CaroBoard, player: number, blocked: boolean, depth: number, alpha: number, beta: number, width: number): number {
   if (depth === 0) return evaluate(board, player, blocked)
   const cells = candidates(board, player, blocked)
   if (cells.length === 0) return 0
   // Thắng sớm hơn thì điểm cao hơn, thua muộn hơn thì đỡ tệ hơn.
   if (cells.some((cell) => winsAt(board, cell, player, blocked))) return WIN + depth
-  for (const cell of cells) {
+  for (const cell of cells.slice(0, width)) {
     board[cell] = player
-    const score = -search(board, 1 - player, blocked, depth - 1, -beta, -alpha)
+    const score = -search(board, 1 - player, blocked, depth - 1, -beta, -alpha, width)
     board[cell] = null
     if (score > alpha) alpha = score
     if (alpha >= beta) break
@@ -100,31 +100,35 @@ function search(board: CaroBoard, player: number, blocked: boolean, depth: numbe
   return alpha
 }
 
-/** Bot ca rô: tính trước vài nước, trong các nước ngang nhau thì chọn ngẫu nhiên. */
-export function caroBot(view: CaroView, random: RandomInt = () => 0): CaroMove {
+/** Tìm nước thắng, chặn và tạo hai đường thắng trước khi so sánh thế cờ. */
+export function caroBot(view: CaroView, random: RandomInt = () => 0, level: BotLevel = 'medium'): CaroMove {
   const { you, blocked } = view
   const board = caroBoard(view)
   const place = (cell: number): CaroMove => ({ type: 'place', cell })
-
   const middle = Math.floor(CARO_CELLS / 2)
-  if (view.moves.length === 0) return place(middle)
+  if (!view.moves.length) {
+    const radius = level === 'easy' ? 2 : 1
+    const offsets = [0, -1, 1, -2, 2].slice(0, 2 * radius + 1)
+    return place(middle + offsets[random(offsets.length)]! * CARO_SIZE + offsets[random(offsets.length)]!)
+  }
   const cells = candidates(board, you, blocked)
-  // Bàn gần đầy, không còn chỗ nào nối được năm quân.
-  if (cells.length === 0) return place(board.indexOf(null))
-  const win = cells.find((cell) => winsAt(board, cell, you, blocked))
-  if (win !== undefined) return place(win)
-
+  if (!cells.length) return place(board.indexOf(null))
+  for (const player of [you, 1 - you]) {
+    const wins = cells.filter((cell) => winsAt(board, cell, player, blocked))
+    if (wins.length) return place(wins[random(wins.length)]!)
+  }
+  const depth = { easy: 2, medium: 4, hard: 5 }[level]
+  const margin = view.moves.length < 4 ? 24 : { easy: 40, medium: 6, hard: 1 }[level]
+  const choices = []
   let best = -Infinity
-  let choices: number[] = []
   for (const cell of cells) {
     board[cell] = you
-    const score = -search(board, 1 - you, blocked, DEPTH - 1, -Infinity, -best + 1)
+    const threats = candidates(board, you, blocked).filter((target) => winsAt(board, target, you, blocked))
+    if (threats.length >= 2) return place(cell)
+    const score = -search(board, 1 - you, blocked, depth - 1, -Infinity, -best + margin + 1, level === 'hard' ? 5 : WIDTH)
     board[cell] = null
-    if (score > best) choices = []
-    if (score >= best) {
-      best = score
-      choices.push(cell)
-    }
+    choices.push({ move: cell, score })
+    best = Math.max(best, score)
   }
-  return place(choices[random(choices.length)]!)
+  return place(pickClose(choices, best >= WIN / 2 ? 0 : margin, random))
 }
