@@ -1,4 +1,5 @@
 import { RANK_2, RANK_A, isRed, rankOf, type Card } from '../cards'
+import { isBomb, type Combo } from './combos'
 
 export type InstantWin = 'four-twos' | 'dragon' | 'five-pair-run' | 'six-pairs'
 
@@ -40,6 +41,10 @@ export interface LeftoverPenalty {
   total: number
 }
 
+const BLACK_TWO = 1
+const RED_TWO = 2
+const BOMB = 2
+
 /** Thối bài: heo đen 1, heo đỏ 2, mỗi hàng (tứ quý, đôi thông) 2. */
 export function leftoverPenalty(hand: readonly Card[]): LeftoverPenalty {
   const twos = hand.filter((card) => rankOf(card) === RANK_2)
@@ -57,7 +62,13 @@ export function leftoverPenalty(hand: readonly Card[]): LeftoverPenalty {
   }
   bombs += pairRuns(counts).filter((run) => run >= 3).length
 
-  return { blackTwos, redTwos, bombs, total: blackTwos + redTwos * 2 + bombs * 2 }
+  return { blackTwos, redTwos, bombs, total: blackTwos * BLACK_TWO + redTwos * RED_TWO + bombs * BOMB }
+}
+
+/** Điểm mất khi bộ này bị chặt, cùng mức với thối: đôi heo tính từng lá, hàng tính một hàng. */
+export function chopValue(combo: Combo): number {
+  if (isBomb(combo)) return BOMB
+  return combo.cards.reduce((sum, card) => sum + (isRed(card) ? RED_TWO : BLACK_TWO), 0)
 }
 
 /** Điểm theo thứ hạng về đích. Bàn 2 và 3 người suy ra từ thang điểm 4 người. */

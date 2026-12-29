@@ -35,7 +35,7 @@ for port in "$web" "$game"; do
 done
 sed -i "s/127\.0\.0\.1:2567/127.0.0.1:$game/" apps/web/nuxt.config.ts
 # Cùng các biến với webServer trong playwright.config.ts.
-PORT=$game DATA_FILE=:memory: BOT_DELAY_MS=100 PAUSE_SCALE=0.2 TARGET_SCALE=0.4 MAX_REGISTERS=1000 \
+PORT=$game DATA_FILE=:memory: BOT_DELAY_MS=100 PAUSE_SCALE=0.2 NEXT_ROUND_MS=60000 TARGET_SCALE=0.4 MAX_REGISTERS=1000 \
   setsid pnpm --filter @game/server start >server.log 2>&1 &
 pids+=($!)
 setsid pnpm --filter @game/web exec nuxt dev --port "$web" >web.log 2>&1 &

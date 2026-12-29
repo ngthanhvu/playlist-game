@@ -1,74 +1,78 @@
+import {
+  applyBet, awardPots, bettingView, copyBetting, legalBets, liveCount, nextToAct, pay, startBetting,
+  type BetMove, type BettingState, type BettingView, type PotResult,
+} from '../betting'
 import { RANKS, rankOf, shuffledDeck, type Card } from '../cards'
 import { IllegalMoveError, type Game } from '../game'
-import { BET_MAX, BET_MIN, BET_STEP, DEALER_ROUNDS } from '../xidach/game'
+
+/** Tiền góc mỗi người góp trước khi chia; cũng là mức tố thêm ít nhất. */
+export const ANTE = 10
+
+/** Từ yếu tới mạnh: nút, ba tây (ba lá J Q K bất kỳ), liêng (ba lá liên tiếp), sáp (ba lá cùng số). */
+export const BAICAO_RANKS = ['points', 'faces', 'straight', 'triple'] as const
+export type BaiCaoRank = (typeof BAICAO_RANKS)[number]
 
 export interface BaiCaoHand {
-  /** Ba tây: cả ba lá đều là J, Q, K. Lớn nhất. */
-  faces: boolean
+  rank: BaiCaoRank
   /** Số nút, 0–9. */
   points: number
+  /** Để so hai tay bài; bằng nhau là hòa. */
+  score: number
 }
 
+/** A là 1, J Q K là 11 12 13. */
+const VALUES: Record<string, number> = { A: 1, J: 11, Q: 12, K: 13 }
+
 export function evaluateBaiCao(hand: readonly Card[]): BaiCaoHand {
-  const names = hand.map((card) => RANKS[rankOf(card)]!)
-  const total = names.reduce((sum, name) => sum + (name === 'A' ? 1 : 'JQK'.includes(name) ? 0 : Number(name)), 0)
-  return { faces: names.length === 3 && names.every((name) => 'JQK'.includes(name)), points: total % 10 }
+  const values = hand.map((card) => VALUES[RANKS[rankOf(card)]!] ?? Number(RANKS[rankOf(card)])).sort((a, b) => a - b)
+  const [low, mid, high] = values as [number, number, number]
+  const points = values.reduce((sum, value) => sum + (value > 10 ? 0 : value), 0) % 10
+  const make = (rank: BaiCaoRank, strength: number) => ({ rank, points, score: BAICAO_RANKS.indexOf(rank) * 100 + strength })
+  // Sáp A lớn nhất; Q K A là liêng lớn nhất, A 2 3 nhỏ nhất.
+  if (low === high) return make('triple', low === 1 ? 14 : low)
+  if (low === 1 && mid === 12 && high === 13) return make('straight', 14)
+  if (mid === low + 1 && high === mid + 1) return make('straight', high)
+  if (low > 10) return make('faces', 0)
+  return make('points', points)
 }
 
 /** Dương nếu `a` thắng `b`, 0 nếu hòa. */
-export const compareBaiCao = (a: BaiCaoHand, b: BaiCaoHand): number =>
-  Number(a.faces) - Number(b.faces) || a.points - b.points
+export const compareBaiCao = (a: BaiCaoHand, b: BaiCaoHand): number => a.score - b.score
 
-export type BaiCaoMove =
-  | { type: 'bet'; amount: number }
-  /** Ngửa bài cho cả bàn xem. */
-  | { type: 'open' }
+export type BaiCaoMove = BetMove
 
-export interface BaiCaoState {
-  /** Ba tây ăn ba, chín nút ăn đôi. */
-  bonus: boolean
+export interface BaiCaoState extends BettingState {
   hands: Card[][]
-  bank: number[]
-  dealer: number
-  /** Số ván liên tiếp người này đã làm cái, tính cả ván này. */
-  streak: number
-  /** Null khi chưa đặt; nhà cái luôn null. */
-  bets: (number | null)[]
-  phase: 'bet' | 'open' | 'over'
-  opened: boolean[]
+  result: BaiCaoResult | null
 }
 
-export interface BaiCaoView {
-  you: number
-  /** Rỗng khi chưa đặt cược xong. */
-  hand: Card[]
-  bank: number[]
-  bonus: boolean
-  dealer: number
-  streak: number
-  bets: (number | null)[]
-  phase: BaiCaoState['phase']
-  /** Bài đã ngửa, null là còn úp. */
+export interface BaiCaoResult extends PotResult {
+  /** Bài lật khi so bài; null với người đã úp hoặc khi mọi người khác đều úp. */
   shown: (Card[] | null)[]
-  result: { hands: Card[][]; scores: number[] } | null
 }
 
-const payout = (state: BaiCaoState, { faces, points }: BaiCaoHand) =>
-  !state.bonus ? 1 : faces ? 3 : points === 9 ? 2 : 1
+export interface BaiCaoView extends BettingView {
+  hand: Card[]
+  result: BaiCaoResult | null
+}
 
-function scoresOf(state: BaiCaoState): number[] {
-  const hands = state.hands.map(evaluateBaiCao)
-  const dealerHand = hands[state.dealer]!
-  const scores = hands.map(() => 0)
-  hands.forEach((hand, seat) => {
-    if (seat === state.dealer) return
-    const result = Math.sign(compareBaiCao(hand, dealerHand))
-    if (result === 0) return
-    const amount = state.bets[seat]! * payout(state, result > 0 ? hand : dealerHand) * result
-    scores[seat]! += amount
-    scores[state.dealer]! -= amount
-  })
-  return scores
+/** Chỉ có một vòng cược: mọi người theo bằng nhau hoặc úp hết thì so bài. */
+function proceed(state: BaiCaoState, from: number): void {
+  const seat = liveCount(state) > 1 ? nextToAct(state, from) : null
+  if (seat !== null) {
+    state.turn = seat
+    return
+  }
+  const shown = state.hands.map((hand, i) => (liveCount(state) > 1 && !state.folded[i] ? hand : null))
+  state.result = { ...awardPots(state, shown.map((hand) => hand && evaluateBaiCao(hand).score)), shown }
+}
+
+/** Dựng ván từ bài đã chia sẵn. Test dùng hàm này để đặt tình huống. */
+export function dealBaiCao(stacks: number[], button: number, hands: Card[][]): BaiCaoState {
+  const state: BaiCaoState = { ...startBetting(stacks, button, ANTE, ANTE), hands, result: null }
+  stacks.forEach((_, seat) => pay(state, seat, ANTE))
+  proceed(state, button)
+  return state
 }
 
 export const baiCao = {
@@ -76,74 +80,32 @@ export const baiCao = {
   minPlayers: 2,
   maxPlayers: 10,
 
-  setup({ players, lead = null, streak = 0, bank, options = {} }, random): BaiCaoState {
+  setup({ players, lead = null, bank }, random): BaiCaoState {
     if (!Number.isInteger(players) || players < 2 || players > 10) throw new RangeError('Bài cào cần 2–10 người')
-    const rotate = lead !== null && streak >= DEALER_ROUNDS
     const deck = shuffledDeck(random)
-    return {
-      bonus: options.bonus ?? false,
-      hands: Array.from({ length: players }, () => deck.splice(-3)),
-      bank: bank ?? Array<number>(players).fill(1000),
-      dealer: lead === null ? 0 : rotate ? (lead + 1) % players : lead,
-      streak: lead === null || rotate ? 1 : streak + 1,
-      bets: Array<number | null>(players).fill(null),
-      phase: 'bet',
-      opened: Array<boolean>(players).fill(false),
-    }
+    const hands = Array.from({ length: players }, () => deck.splice(-3))
+    return dealBaiCao(bank ?? Array<number>(players).fill(1000), lead ?? random(players), hands)
   },
 
-  /** Nhà con đặt cược cùng lúc, rồi cả bàn ngửa bài cùng lúc. */
-  activePlayers(state): number[] {
-    if (state.phase === 'over') return []
-    if (state.phase === 'bet') return state.bets.flatMap((bet, seat) => (bet === null && seat !== state.dealer ? [seat] : []))
-    return state.opened.flatMap((opened, seat) => (opened ? [] : [seat]))
-  },
-
-  legalMoves(state, player): BaiCaoMove[] {
-    if (!baiCao.activePlayers(state).includes(player)) return []
-    if (state.phase === 'open') return [{ type: 'open' }]
-    const most = Math.min(BET_MAX, state.bank[player]!)
-    return [BET_MIN, 50, BET_MAX].filter((amount) => amount <= most).map((amount) => ({ type: 'bet', amount }))
-  },
+  activePlayers: (state) => (state.result ? [] : [state.turn]),
+  legalMoves: (state, player) => (state.result || state.turn !== player ? [] : legalBets(state, player)),
 
   applyMove(state, player, move): BaiCaoState {
-    if (state.phase === 'over') throw new IllegalMoveError('Ván đã kết thúc')
-
-    if (move.type === 'bet') {
-      if (state.phase !== 'bet') throw new IllegalMoveError('Đã chia bài, không đổi cược được')
-      if (player === state.dealer) throw new IllegalMoveError('Nhà cái không đặt cược')
-      if (state.bets[player] !== null) throw new IllegalMoveError('Bạn đã đặt cược rồi')
-      const { amount } = move
-      if (amount < BET_MIN || amount > BET_MAX || amount % BET_STEP !== 0) {
-        throw new IllegalMoveError(`Cược từ ${BET_MIN} tới ${BET_MAX}, bội số của ${BET_STEP}`)
-      }
-      if (amount > state.bank[player]!) throw new IllegalMoveError('Bạn không đủ chip')
-      const next = { ...state, bets: state.bets.map((bet, seat) => (seat === player ? amount : bet)) }
-      return baiCao.activePlayers(next).length > 0 ? next : { ...next, phase: 'open' }
-    }
-
-    if (state.phase === 'bet') throw new IllegalMoveError('Chờ mọi người đặt cược')
-    if (state.opened[player]) throw new IllegalMoveError('Bạn đã ngửa bài rồi')
-    const opened = state.opened.map((open, seat) => open || seat === player)
-    return { ...state, opened, phase: opened.every(Boolean) ? 'over' : 'open' }
+    if (state.result) throw new IllegalMoveError('Ván đã kết thúc')
+    const next: BaiCaoState = { ...state, ...copyBetting(state) }
+    applyBet(next, player, move)
+    proceed(next, player)
+    return next
   },
 
-  viewFor(state, player): BaiCaoView {
-    return {
-      you: player,
-      hand: state.phase === 'bet' ? [] : state.hands[player]!,
-      bank: state.bank,
-      bonus: state.bonus,
-      dealer: state.dealer,
-      streak: state.streak,
-      bets: state.bets,
-      phase: state.phase,
-      shown: state.hands.map((hand, seat) => (state.opened[seat] ? hand : null)),
-      result: state.phase === 'over' ? { hands: state.hands, scores: scoresOf(state) } : null,
-    }
-  },
+  viewFor: (state, player): BaiCaoView => ({
+    ...bettingView(state, player, state.result !== null),
+    hand: state.hands[player]!,
+    result: state.result,
+  }),
 
-  isOver: (state) => state.phase === 'over',
-  scores: scoresOf,
-  carry: (state) => ({ lead: state.dealer, streak: state.streak }),
+  isOver: (state) => state.result !== null,
+  scores: (state) => state.stacks.map((stack, seat) => stack - state.start[seat]!),
+  /** Người nói trước chuyển sang ghế kế tiếp. */
+  carry: (state) => ({ lead: (state.button + 1) % state.stacks.length }),
 } satisfies Game<BaiCaoState, BaiCaoMove, BaiCaoView>

@@ -1,12 +1,13 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { Client, type Room } from '@colyseus/sdk'
-import { legalCombos, type TienLenMove, type TienLenView } from '@game/core'
-import { CLOSE_REPLACED, GAME_IDS, JOIN_ERROR, ROOM_NAME, gameInfo, type RoomListing, type RoomView } from '@game/shared'
+import { legalCombos, type BauCuaView, type TienLenMove, type TienLenView } from '@game/core'
+import { CLOSE_REPLACED, GAME_IDS, JOIN_ERROR, ROOM_NAME, gameInfo, type ChatLine, type ChatMessage, type Pings, type RoomListing, type RoomView } from '@game/shared'
 
 vi.stubEnv('BOT_DELAY_MS', '1')
 vi.stubEnv('DISCONNECT_GRACE_MS', '100')
 vi.stubEnv('EMPTY_ROOM_MS', '1500')
 vi.stubEnv('PAUSE_SCALE', '0.01')
+vi.stubEnv('NEXT_ROUND_MS', '600000') // test tự bấm ván mới; tự mở ván thì xem next-round.test.ts
 vi.stubEnv('TURN_SECOND_MS', '20') // lượt 15 giây còn 0,3 giây
 const { createApp } = await import('../src/app')
 
@@ -27,6 +28,8 @@ afterEach(() => {
 class Player {
   views: RoomView[] = []
   rejected: string[] = []
+  lines: ChatLine[] = []
+  pings: Pings = {}
   closed: number | null = null
   auto: ReturnType<typeof setInterval> | null = null
   constructor(readonly room: Room, readonly key: string) {
@@ -34,6 +37,9 @@ class Player {
     room.reconnection.enabled = false
     room.onMessage('room', (view: RoomView) => this.views.push(view))
     room.onMessage('rejected', ({ message }: { message: string }) => this.rejected.push(message))
+    room.onMessage('chat', (lines: ChatLine[]) => (this.lines = lines))
+    room.onMessage('pings', (pings: Pings) => (this.pings = pings))
+    room.onMessage('said', (line: ChatLine) => this.lines.push(line))
     room.onLeave((code) => {
       this.closed = code
       open.delete(room)
@@ -52,7 +58,8 @@ class Player {
     let last = 0
     this.auto = setInterval(() => {
       const view = this.view
-      if (view === answered || !view.table || this.game.turn !== this.game.you) return
+      // Máy bận thì trạng thái đầu tiên có thể chưa về.
+      if (view === answered || !view?.table || this.game.turn !== this.game.you) return
       if (Date.now() - last < 60) return // server ngắt ai gửi quá 20 tin mỗi giây
       last = Date.now()
       answered = view
@@ -76,6 +83,32 @@ const join = async (code: string, name: string, extra: { key?: string; password?
   return new Player(await sdk.joinById(code, { name, ...extra, key }), key)
 }
 const rooms = async () => (await (await fetch(`${URL}/rooms`)).json()) as RoomListing[]
+
+describe('ping', () => {
+  it('cả phòng thấy ping của nhau, ai rớt mạng thì mất, số bậy thì bị từ chối', async () => {
+    const host = await create('Vũ')
+    await host.until((v) => v.members.length === 1)
+    const guest = await join(host.view.code, 'Lan')
+    await guest.until((v) => v.members.length === 2)
+    const sent = host.views.length
+    host.room.send('ping', 40)
+    guest.room.send('ping', 250)
+    const all = { [host.view.you]: 40, [guest.view.you]: 250 }
+    await vi.waitFor(() => { expect(host.pings).toEqual(all); expect(guest.pings).toEqual(all) })
+    // Không kéo theo cả trạng thái bàn.
+    expect(host.views.length).toBe(sent)
+
+    for (const bad of [-1, 1.5, 99_999, 'nhanh', null]) host.room.send('ping', bad)
+    await vi.waitFor(() => expect(host.rejected).toHaveLength(5))
+    expect(host.pings).toEqual(all)
+
+    await guest.room.leave()
+    await vi.waitFor(() => expect(guest.closed).not.toBeNull())
+    await host.until((v) => !v.members.some((member) => member.name === 'Lan' && member.connected))
+    host.room.send('ping', 60)
+    await vi.waitFor(() => expect(host.pings).toEqual({ [host.view.you]: 60 }))
+  })
+})
 
 describe('phòng chờ', () => {
   it('mã phòng, danh sách sảnh, chủ phòng', async () => {
@@ -138,6 +171,82 @@ describe('phòng chờ', () => {
   })
 })
 
+it('Tiến lên chơi tới 5 điểm: xếp hạng cộng dồn, đủ điểm thì hết trận, ván sau tính lại từ đầu', async () => {
+  const host = await create()
+  await host.until((v) => v.members.length === 1)
+  host.room.send('config', { target: 7 })
+  await vi.waitFor(() => expect(host.rejected).toHaveLength(1))
+  host.room.send('config', { target: 5 })
+  host.room.send('addBot')
+  host.room.send('addBot')
+  host.room.send('addBot')
+  await host.until((v) => v.members.length === 4 && v.config.target === 5)
+  host.autoplay()
+  const total = [0, 0, 0, 0]
+  let round = 0
+  while (true) {
+    round++
+    host.room.send('start')
+    await host.until((v) => v.round === round && v.status === 'over')
+    const { match, seats, view } = host.view.table!
+    ;(view as TienLenView).result!.scores.forEach((score, seat) => (total[seat]! += score))
+    expect(seats.map((seat) => match!.standings.find((one) => one.id === seat.id)!.points)).toEqual(total)
+    expect(seats.map((seat) => seat.score)).toEqual(total)
+    expect(match!.standings.map((one) => one.points)).toEqual([...total].sort((a, b) => b - a))
+    expect(match!.standings.reduce((sum, one) => sum + one.firsts, 0)).toBe(round)
+    expect(match!.over).toBe(Math.max(...total) >= 5)
+    if (match!.over) break
+  }
+  expect(host.view.table!.match!.standings[0]!.place).toBe(1)
+  host.room.send('start')
+  await host.until((v) => v.round === round + 1 && v.status === 'over')
+  const { match, view } = host.view.table!
+  expect(match!.standings.every((one) => one.rounds === 1)).toBe(true)
+  expect(match!.standings.map((one) => one.points)).toEqual([...(view as TienLenView).result!.scores].sort((a, b) => b - a))
+}, 60_000)
+
+describe('trò chuyện', () => {
+  const say = (player: Player, message: ChatMessage) => player.room.send('say', message)
+  const heard = (player: Player, count: number) => vi.waitFor(() => expect(player.lines).toHaveLength(count), { timeout: 3000, interval: 2 })
+
+  it('chữ, sticker, ném đồ tới mọi người; vào sau và nối lại vẫn thấy', async () => {
+    const host = await create()
+    await host.until((v) => v.members.length === 1)
+    const guest = await join(host.view.code, 'Lan')
+    await guest.until((v) => v.members.length === 2)
+    say(host, { type: 'text', text: '  chào\n\n  Lan ' })
+    await heard(guest, 1)
+    say(guest, { type: 'sticker', sticker: 'cuoi' })
+    await heard(host, 2)
+    say(guest, { type: 'throw', item: 'dep', to: host.view.you })
+    await heard(host, 3)
+    await heard(guest, 3)
+    expect(host.lines).toEqual(guest.lines)
+    expect(host.lines[0]).toMatchObject({ type: 'text', text: 'chào Lan', from: { name: 'Vũ' } })
+    expect(host.lines[2]).toMatchObject({ type: 'throw', item: 'dep', from: { name: 'Lan' }, to: { id: host.view.you, name: 'Vũ' } })
+    const late = await join(host.view.code, 'Minh')
+    await heard(late, 3)
+    const again = await join(host.view.code, 'Lan', { key: guest.key })
+    await heard(again, 3)
+  })
+
+  it('từ chối câu sai và chặn nói dồn dập', async () => {
+    const host = await create()
+    await host.until((v) => v.members.length === 1)
+    say(host, { type: 'text', text: ' \n ' })
+    say(host, { type: 'text', text: 'a'.repeat(101) })
+    say(host, { type: 'sticker', sticker: 'la' as never })
+    say(host, { type: 'throw', item: 'dep', to: host.view.you })
+    say(host, { type: 'throw', item: 'dep', to: 999 })
+    await vi.waitFor(() => expect(host.rejected).toHaveLength(5))
+    expect(host.lines).toEqual([])
+    for (let i = 0; i < 10; i++) say(host, { type: 'text', text: `câu ${i}` })
+    await vi.waitFor(() => expect(host.rejected).toHaveLength(7))
+    expect(host.lines).toHaveLength(8)
+    expect(host.rejected.at(-1)).toContain('Từ từ')
+  })
+})
+
 describe('chơi online', () => {
   it('4 người chơi trọn hai ván, mỗi người chỉ thấy bài mình', async () => {
     const host = await create()
@@ -156,7 +265,7 @@ describe('chơi online', () => {
       for (const view of hidden) {
         const game = view.table!.view as TienLenView
         expect(Object.keys(game).sort()).toEqual([
-          'cardCounts', 'finished', 'hand', 'mustInclude', 'passed', 'result', 'table', 'turn', 'you',
+          'burnt', 'cardCounts', 'chops', 'finished', 'hand', 'mustInclude', 'passed', 'result', 'table', 'turn', 'you',
         ])
         expect(game.result).toBeNull()
         expect(game.hand).toHaveLength(game.cardCounts[game.you]!)
@@ -262,5 +371,55 @@ describe('chơi online', () => {
     open.forEach((room) => room.leave())
     await new Promise((resolve) => setTimeout(resolve, 300))
     await expect(join(code, 'Vũ')).rejects.toThrow('not found')
+  })
+})
+
+describe('Bầu cua tự chạy', () => {
+  const see = (player: Player) => player.view.table!.view as unknown as BauCuaView
+  const table = async () => {
+    const host = await create('An')
+    await host.until((v) => v.members.length === 1)
+    const guest = await join(host.view.code, 'Bình')
+    await host.until((v) => v.members.length === 2)
+    host.room.send('config', { game: 'baucua', turnSeconds: 15 })
+    await host.until((v) => v.config.game === 'baucua')
+    host.room.send('start')
+    await Promise.all([host, guest].map((player) => player.until((v) => v.status === 'playing')))
+    return [host, guest] as const
+  }
+
+  it('đặt thêm không được tính giờ lại; xóc, mở bát, chia chip rồi sang ván mới', async () => {
+    const [host, guest] = await table()
+    const [dealer, punter] = see(host).dealer === see(host).you ? [host, guest] : [guest, host]
+    const { you } = see(punter)
+    const startedAt = Date.now()
+    let cua = 0
+    const tapping = setInterval(() => punter.room.send('move', { type: 'bet', bets: [0, 0, 0, 0, (cua = Math.min(100, cua + 10)), 0], done: false }), 70)
+    try {
+      await dealer.until(() => (see(dealer).bets[you]?.[4] ?? 0) > 0)
+      expect(see(dealer).phase).toBe('bet')
+      expect(dealer.view.table!.tickMs).toBeGreaterThan(0)
+      await dealer.until((v) => v.round === 2, 3000)
+    } finally {
+      clearInterval(tapping)
+    }
+    // Một lượt trong test là 0,3 giây; tính giờ lại thì đặt mãi không hết.
+    expect(Date.now() - startedAt).toBeGreaterThan(250)
+    expect(Date.now() - startedAt).toBeLessThan(1000)
+    const over = dealer.views.find((v) => v.round === 1 && v.status === 'over')!
+    const { dice, bets, scores } = over.table!.view as unknown as BauCuaView
+    expect(dice).toHaveLength(3)
+    expect(bets[you]![4]).toBeGreaterThan(0)
+    expect(scores![0]! + scores![1]!).toBe(0)
+    expect(over.table!.seats.map((seat) => seat.score)).toEqual(scores!.map((score) => 1000 + score))
+    expect(see(dealer).dealer).toBe(you) // nhà cái đổi người
+  })
+
+  it('không ai đặt thì không ai mất gì, ba ván liền thì về phòng chờ', async () => {
+    const [host] = await table()
+    await host.until((v) => v.status === 'waiting', 5000)
+    expect(host.view.round).toBe(4)
+    expect(host.view.members.map((member) => member.score)).toEqual([1000, 1000])
+    expect(host.rejected.at(-1)).toContain('không ai chơi')
   })
 })

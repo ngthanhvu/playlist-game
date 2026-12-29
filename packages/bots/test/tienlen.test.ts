@@ -32,6 +32,11 @@ describe('bot Tiến lên', () => {
     const after = tienLen.applyMove(state, 1, play('2s'))
     expect(botMove(tienLen.applyMove(after, 0, { type: 'pass' }))).toEqual(play('2h'))
   })
+  it('còn nguyên 13 lá mà đối thủ sắp về thì ra heo để tránh cháy bài', () => {
+    const state = tienLen.applyMove(
+      deal(['Ah 3s 4s 7s 8s 9h', '3c 3d 5s 5c 6s 7d 8h 9s 9c 10s Js Jc 2h']), 0, play('Ah'))
+    expect(botMove(state)).toEqual(play('2h'))
+  })
 })
 
 it('đánh hợp lệ trọn 200 ván và hơn hẳn đánh bừa', () => {

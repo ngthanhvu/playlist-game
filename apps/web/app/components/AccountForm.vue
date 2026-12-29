@@ -67,4 +67,12 @@ async function submit() {
 .gift { font-weight: 700; text-align: center; }
 .hint { color: var(--ink-soft); font-size: 14px; text-align: left; }
 .error { color: var(--red); font-weight: 600; }
+/* Điện thoại ngang: hai ô nhập cạnh nhau. */
+@media (min-width: 560px) and (max-height: 500px) {
+  .account { grid-template-columns: 1fr 1fr; gap: 8px 12px; }
+  .account > :not(.field) { grid-column: 1 / -1; }
+  .modes span { min-height: 38px; }
+  .field input, .btn { min-height: 46px; }
+  .hint { font-size: 13px; line-height: 1.3; }
+}
 </style>

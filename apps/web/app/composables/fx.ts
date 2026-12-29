@@ -107,3 +107,47 @@ export function confetti() {
       .to(el, { rotation: '+=900', rotationX: 720, duration: 2.5, ease: 'none' }, 0)
   }
 }
+
+/** Pháo hoa nổ ba chùm quanh nhân vật của người về nhất, nhân vật nhảy lên ăn mừng. */
+export function cheer(face: Element | null | undefined, delay = 0) {
+  const rect = face?.getBoundingClientRect()
+  if (!face || !rect?.width || calm()) return
+  const { x, y } = middle(rect)
+  const colors = ['#ffc53d', '#ff5a73', '#5fe0a0', '#6fb1ff', '#fffaf0', '#ff9a4d']
+  const reach = Math.max(46, rect.width * 1.25)
+  const bursts = [[0, 0], [-0.8, -0.5], [0.8, -0.35]] as const
+  bursts.forEach(([dx, dy], burst) => {
+    const from = { x: x + dx * rect.width, y: y + dy * rect.width }
+    for (let i = 0; i < 16; i++) {
+      const el = sprite('fx-spark')
+      const angle = (i / 16) * Math.PI * 2 + burst
+      const far = reach * gsap.utils.random(0.65, 1.1)
+      const end = { x: from.x + Math.cos(angle) * far, y: from.y + Math.sin(angle) * far }
+      el.style.background = colors[(i + burst) % colors.length]!
+      gsap.set(el, { ...from, xPercent: -50, yPercent: -50, rotation: (angle * 180) / Math.PI, opacity: 0 })
+      gsap.timeline({ delay: delay + burst * 0.32, onComplete: () => el.remove() })
+        .set(el, { opacity: 1 })
+        .to(el, { ...end, duration: 0.5, ease: 'power3.out' }, 0)
+        .to(el, { y: end.y + reach * 0.45, opacity: 0, scale: 0.3, duration: 0.55, ease: 'power1.in' }, 0.5)
+    }
+  })
+  gsap.timeline({ delay, repeat: 2, onComplete: () => void gsap.set(face, { clearProps: 'transform' }) })
+    .to(face, { y: -9, rotation: 7, duration: 0.16, ease: 'power2.out' })
+    .to(face, { y: 0, rotation: 0, duration: 0.24, ease: 'bounce.out' })
+}
+
+/** Ném `el` xoay vòng từ `a` tới `b`; xong thì gọi `landed`. Người bị trúng lắc lư. */
+export function hurl(el: Element, a: { x: number; y: number }, b: { x: number; y: number }, target: Element | null | undefined, landed: () => void) {
+  // Ghế sát mép màn hình thì lùi vào một chút cho vệt trúng hiện đủ.
+  b = { x: gsap.utils.clamp(36, innerWidth - 36, b.x), y: Math.max(36, b.y) }
+  gsap.set(el, { x: b.x, y: b.y, xPercent: -50, yPercent: -50 })
+  if (calm()) return landed()
+  const top = Math.max(30, Math.min(a.y, b.y) - 90)
+  gsap.timeline({ onComplete: landed })
+    .fromTo(el, { x: a.x }, { x: b.x, duration: 0.62, ease: 'none' }, 0)
+    .fromTo(el, { y: a.y }, { y: top, duration: 0.3, ease: 'power2.out' }, 0)
+    .to(el, { y: b.y, duration: 0.32, ease: 'power2.in' }, 0.3)
+    .fromTo(el, { rotation: 0, scale: 0.7 }, { rotation: a.x < b.x ? 540 : -540, scale: 1.1, duration: 0.62, ease: 'none' }, 0)
+    .set(el, { rotation: 0, scale: 1 })
+  if (target) gsap.fromTo(target, { rotation: a.x < b.x ? 16 : -16 }, { rotation: 0, delay: 0.6, duration: 0.8, ease: 'elastic.out(1.3, 0.25)', immediateRender: false, clearProps: 'transform' })
+}

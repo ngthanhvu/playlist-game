@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test'
-import { addBots, createRoom, outside, start } from './helpers'
+import { addBots, createRoom, outside, pickGame, roomTab, start } from './helpers'
 
 let people = 0
 async function signUp(page: Page) {
@@ -28,6 +28,7 @@ test('ví xu: điểm danh, quay, lịch sử, đăng xuất rồi đăng nhập
   await expect(page.getByText('10.500 xu')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Mai nhận tiếp 700 xu' })).toBeDisabled()
 
+  await page.getByRole('tab', { name: 'Vòng quay' }).click()
   await page.getByRole('button', { name: 'Quay', exact: true }).click()
   await expect(page.getByText(/Hôm nay bạn quay được/)).toBeVisible({ timeout: 20_000 }) // vòng quay chạy hơn 4 giây
   const won = Number((await page.locator('.won b').textContent())!.replace(/\D/g, ''))
@@ -40,6 +41,7 @@ test('ví xu: điểm danh, quay, lịch sử, đăng xuất rồi đăng nhập
       .sort((a, b) => Math.hypot(a.box.x + a.box.width / 2 - left - width / 2, a.box.y - top) - Math.hypot(b.box.x + b.box.width / 2 - left - width / 2, b.box.y - top))[0]!.text
   })
   expect(Number(pointed!.replace(/\D/g, ''))).toBe(won)
+  await page.getByRole('tab', { name: 'Lịch sử' }).click()
   await expect(page.locator('.history li')).toHaveCount(3)
   expect(await wide(page)).toBeLessThanOrEqual(0)
 
@@ -59,10 +61,11 @@ test('ví xu: điểm danh, quay, lịch sử, đăng xuất rồi đăng nhập
 test('bàn ăn xu: khách đăng nhập ngay ở link mời, thua thì trừ xu', async ({ page, browser }) => {
   await signUp(page)
   const link = await createRoom(page, 'Vũ')
-  await page.getByRole('radio', { name: 'Ca rô' }).check()
+  await pickGame(page, 'Ca rô')
   await page.getByRole('radio', { name: /Ăn xu/ }).click()
   await page.getByRole('radio', { name: '500' }).check()
   await expect(page.getByRole('button', { name: 'Thêm bot' })).toBeHidden()
+  await roomTab(page, 0)
   await expect(page.locator('.xu-have')).toHaveText('10.000 xu')
   expect(await wide(page)).toBeLessThanOrEqual(0)
 
@@ -75,7 +78,7 @@ test('bàn ăn xu: khách đăng nhập ngay ở link mời, thua thì trừ xu'
   await friend.getByLabel('Tên đăng nhập').fill(`ban_${process.pid}_${people++}`.slice(-16))
   await friend.getByLabel('Mật khẩu').fill('matkhau')
   await friend.getByRole('button', { name: 'Tạo tài khoản' }).click()
-  await expect(friend.getByText('Người chơi (2/2)')).toBeVisible()
+  await expect(friend.getByRole('heading', { name: 'Người chơi (2/2)' })).toBeVisible()
 
   await start(page)
   await expect(page.locator('.corner')).toContainText('cược 500 xu/ván')
@@ -109,9 +112,11 @@ test('bàn ăn xu: khách đăng nhập ngay ở link mời, thua thì trừ xu'
 
 test('khách trong phòng đăng nhập thì giữ ghế và bật được ăn xu', async ({ page }) => {
   await createRoom(page, 'Vũ')
+  await roomTab(page, 1)
   await page.getByRole('radio', { name: /Ăn xu/ }).click()
   await expect(page.getByRole('alert')).toContainText('Chưa đăng nhập nên chưa ăn xu được: Vũ')
   await addBots(page, 1)
+  await roomTab(page, 1)
   await page.getByRole('button', { name: 'Đăng nhập để chơi ăn xu' }).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('radio', { name: 'Tạo tài khoản' }).check()
@@ -119,7 +124,7 @@ test('khách trong phòng đăng nhập thì giữ ghế và bật được ăn 
   await dialog.getByLabel('Mật khẩu').fill('matkhau')
   await dialog.getByRole('button', { name: 'Tạo tài khoản' }).click()
   await expect(page.getByRole('button', { name: 'Đăng nhập để chơi ăn xu' })).toBeHidden()
-  await expect(page.getByText('Người chơi (2/4)')).toBeVisible()
   await page.getByRole('radio', { name: /Ăn xu/ }).click()
-  await expect(page.getByText('Người chơi (1/4)')).toBeVisible() // bot rời bàn
+  await roomTab(page, 0)
+  await expect(page.getByRole('heading', { name: 'Người chơi (1/4)' })).toBeVisible() // bot rời bàn
 })

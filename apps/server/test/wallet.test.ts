@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { CHECKIN_XU, GAME_IDS, START_XU, WHEEL, dayOf, missionsOf, settleXu } from '@game/shared'
+import { CHECKIN_XU, GAME_IDS, START_XU, WHEEL, dayOf, isBetGame, missionsOf, settleXu } from '@game/shared'
 import { Wallet } from '../src/wallet'
 
 const DAY = 86_400_000
@@ -163,6 +163,8 @@ describe('chia xu cuối ván', () => {
     expect(settleXu('tienlen', [2, 1, -1, -5], rich, 50)).toEqual([250, 50, -50, -250])
   })
   it('game tự cược: giữ nguyên số đã cược', () => {
+    // Người nhất bị chặt nên ít điểm hơn người nhì, vẫn là người hưởng tiền thối.
+    expect(settleXu('tienlen', [0, 3, -1, -5], rich, 50, 0)).toEqual([150, 150, -50, -250])
     expect(settleXu('xidach', [-60, 100, -40], rich, 500)).toEqual([-60, 100, -40])
   })
   it('không ai mất quá số đang có, người thắng chia phần thu được', () => {
@@ -176,7 +178,7 @@ describe('chia xu cuối ván', () => {
       const game = GAME_IDS[random(GAME_IDS.length)]!
       const n = 2 + random(6)
       const scores = Array.from({ length: n }, () => random(400) - 200)
-      if (game === 'xidach' || game === 'baicao' || game === 'poker') scores[0]! -= sum(scores)
+      if (isBetGame(game)) scores[0]! -= sum(scores)
       const bank = Array.from({ length: n }, () => random(500))
       const result = settleXu(game, scores, bank, 50)
       expect(sum(result)).toBe(0)

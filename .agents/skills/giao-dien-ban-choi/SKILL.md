@@ -19,7 +19,7 @@ description: Sửa hoặc viết giao diện Hội Làng, gồm bàn chơi, sả
 Component bàn nhận `room: RoomView`, `view`, và phát `move`, `back`, `start`, `lobby`. Đọc `CaroTable.vue` (cờ) hoặc `BaiCaoTable.vue` (bài) làm mẫu.
 
 - `TableFrame`: ghế, đồng hồ, câu nhắc, phỉnh bay. Slot `seat`, `bet`, `center`, `actions`, `hand`, `tools`. Prop `active`, `hint`, `notes`, `dim`, `bets`, `gains`. Đừng tự dựng lại các phần này.
-- `ResultPanel` khi hết ván, hiện sau một nhịp bằng `useDelayedResult`. Slot `cards`, `board` và slot mặc định.
+- `ResultPanel` khi hết ván, hiện sau một nhịp bằng `useDelayedResult`: thẻ gọn trên bài của mình, không phủ tối bàn, đếm giờ sang ván mới. Slot chỉ hiện khi bấm "Chi tiết". Slot `cards`, `board` và slot mặc định.
 - Bài: `HandCards` (bài trên tay), `PlayingCard`, `CardBack`, `MiniCards` và `CardCount` (bài đối thủ).
 - Game tố: `useBetting`, `betNotes`, `BetActions`.
 - Hiệu ứng trong `composables/fx.ts`: `dealIn`, `flyFrom`, `toss`, `stamp`, `floatScore`, `confetti`, `hurl`. Chúng tự tắt khi người dùng chọn giảm chuyển động; hiệu ứng viết thêm cũng phải vậy.

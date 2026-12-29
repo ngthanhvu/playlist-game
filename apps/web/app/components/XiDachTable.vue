@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {
-  BET_MAX, BET_MIN, DEALER_ROUNDS, STAND_MIN, canDrawXiDach, canStandXiDach, cardLabel, evaluateXiDach,
+  BET_MAX, BET_MIN, STAND_MIN, canCheckXiDach, canDrawXiDach, canStandXiDach, cardLabel, evaluateXiDach,
   type Card, type XiDachMove, type XiDachView,
 } from '@game/core'
 import type { RoomView } from '@game/shared'
@@ -22,6 +22,13 @@ const active = computed(() => {
 const amounts = computed(() => [BET_MIN, 20, 50, BET_MAX].filter((amount) => amount <= game.value.bank[game.value.you]!))
 const canDraw = computed(() => myTurn.value && canDrawXiDach(game.value.hand))
 const canStand = computed(() => myTurn.value && canStandXiDach(game.value.hand, isDealer.value))
+/** Nhà cái đủ tuổi thì chạm vào bài từng người để xét. */
+const canCheck = (seat: number) =>
+  myTurn.value && isDealer.value && seat !== game.value.you && game.value.settled[seat] === null && canCheckXiDach(game.value.hand)
+
+/** Đã xét xong thì ăn hay thua bao nhiêu. */
+const outcome = (score: number) => (score > 0 ? `Ăn ${score}` : score < 0 ? `Thua ${-score}` : 'Hòa')
+const isNatural = (cards: Card[] | null | undefined) => !!cards && ['aces', 'blackjack'].includes(evaluateXiDach(cards).rank)
 
 function describe(cards: Card[]): string {
   const { rank, total } = evaluateXiDach(cards)
@@ -30,20 +37,25 @@ function describe(cards: Card[]): string {
 const mine = computed(() => (game.value.hand.length > 0 ? describe(game.value.hand) : ''))
 
 const hint = computed(() => {
-  const { phase, turn, stood } = game.value
+  const { phase, turn, stood, settled } = game.value
   if (phase === 'bet') return betting.value ? 'Đặt cược' : isDealer.value ? 'Bạn làm cái, chờ nhà con đặt' : 'Chờ mọi người đặt cược'
+  if (myTurn.value && isDealer.value) {
+    if (!canDraw.value) return evaluateXiDach(game.value.hand).rank === 'bust' ? 'Quắc rồi! Xét bài thôi' : 'Xét bài thôi'
+    return canStand.value ? 'Xét từng người, hay rút thêm?' : `Chưa đủ ${STAND_MIN.dealer}, phải rút`
+  }
   if (myTurn.value) {
     if (!canDraw.value) return evaluateXiDach(game.value.hand).rank === 'bust' ? 'Quắc rồi! Cứ dằn như không' : 'Dằn thôi'
-    if (!canStand.value) return `Chưa đủ ${STAND_MIN[isDealer.value ? 'dealer' : 'player']}, phải rút`
+    if (!canStand.value) return `Chưa đủ ${STAND_MIN.player}, phải rút`
     return 'Rút thêm hay dằn?'
   }
   if (turn === null) return ''
+  if (settled[game.value.you] !== null) return 'Bạn đã xong, chờ hết ván'
   return stood[game.value.you] ? `Bạn đã dằn, chờ ${nameOf(turn)}` : `Chờ ${nameOf(turn)}`
 })
 const notes = computed(() =>
   props.room.table!.seats.map((_, seat) => {
-    const { shown, stood, phase, bets, dealer } = game.value
-    if (shown[seat]) return describe(shown[seat]!)
+    const { settled, stood, phase, bets, dealer } = game.value
+    if (settled[seat] !== null) return outcome(settled[seat]!)
     if (phase === 'bet') return seat !== dealer && bets[seat] !== null ? 'Đã đặt' : undefined
     return stood[seat] ? 'Dằn' : undefined
   }),
@@ -69,13 +81,23 @@ watch(
 
 // --- Kết quả ---
 const showResult = useDelayedResult(() => game.value.result !== null, 1500)
-watch(() => [props.room.round, ...game.value.shown.map((cards) => cards !== null)].join(), () => {
-  const natural = game.value.shown.findIndex((cards) => cards !== null)
+/** Người ăn nhiều nhất ván, có thể vài người bằng nhau. */
+const champions = computed(() => {
+  const scores = game.value.result?.scores ?? []
+  const best = Math.max(...scores)
+  return best > 0 ? scores.flatMap((score, seat) => (score === best ? [seat] : [])) : []
+})
+watch(() => [props.room.round, ...game.value.shown.map(isNatural)].join(), () => {
+  const natural = game.value.shown.findIndex(isNatural)
   if (natural >= 0 && !game.value.result) stamp(describe(game.value.shown[natural]!))
 })
 watch(mine, (now) => {
   if (now.startsWith('Quắc')) stamp('Quắc!')
   else if (/^(Xì|Ngũ)/.test(now)) stamp(now.replace(/ \(.*/, ''))
+})
+watch(() => game.value.settled[game.value.you], (score) => {
+  // Xì bàng, xì dách của mình thì đã có dấu riêng.
+  if (score != null && !isNatural(game.value.hand) && !game.value.result) stamp(outcome(score))
 })
 const myScore = computed(() => game.value.result?.scores[game.value.you] ?? 0)
 const title = computed(() => (myScore.value > 0 ? 'Bạn thắng' : myScore.value < 0 ? 'Bạn thua' : 'Hòa'))
@@ -96,10 +118,14 @@ const rows = computed(() => {
   <div ref="root">
     <TableFrame
       :room="room" :you="game.you" :active="active" :hint="hint" :notes="notes" :bets="game.bets" :dim="game.stood"
+      :champions="champions"
       @back="emit('back')"
     >
       <template #seat="{ seat }">
-        <MiniCards :count="game.cardCounts[seat] || 2" :faces="game.result?.hands[seat] ?? game.shown[seat]" />
+        <button v-if="canCheck(seat)" class="check" :aria-label="`Xét bài ${nameOf(seat)}`" @click="emit('move', { type: 'check', seat })">
+          <MiniCards :count="game.cardCounts[seat]!" /><b>Xét<i>&nbsp;{{ game.cardCounts[seat] }} lá</i></b>
+        </button>
+        <MiniCards v-else :count="game.cardCounts[seat] || 2" :faces="game.result?.hands[seat] ?? game.shown[seat]" />
       </template>
       <template #bet="{ seat }">
         <span v-if="seat === game.dealer" class="dealer">Nhà cái</span>
@@ -107,7 +133,7 @@ const rows = computed(() => {
       </template>
 
       <template #center>
-        <p>Nhà cái: {{ nameOf(game.dealer) }} (ván {{ game.streak }}/{{ DEALER_ROUNDS }})</p>
+        <p>Nhà cái: {{ nameOf(game.dealer) }}</p>
         <p v-if="!isDealer && game.bets[game.you] !== null">Bạn cược {{ game.bets[game.you] }} {{ unitOf(room) }}</p>
       </template>
 
@@ -119,7 +145,7 @@ const rows = computed(() => {
         </template>
         <template v-else-if="game.phase === 'play'">
           <button class="btn plain" :disabled="!canDraw" aria-keyshortcuts="R" @click="emit('move', { type: 'draw' })">Rút <kbd>R</kbd></button>
-          <button class="btn" :disabled="!canStand" aria-keyshortcuts="D" @click="emit('move', { type: 'stand' })">Dằn <kbd>D</kbd></button>
+          <button class="btn" :disabled="!canStand" aria-keyshortcuts="D" @click="emit('move', { type: 'stand' })">{{ isDealer ? 'Xét hết' : 'Dằn' }} <kbd>D</kbd></button>
         </template>
       </template>
 
@@ -137,7 +163,7 @@ const rows = computed(() => {
     </TableFrame>
 
     <ResultPanel
-      v-if="game.result && showResult" :room="room" :you="game.you" :title="title" :rows="rows"
+      v-if="game.result && showResult" :room="room" :you="game.you" :title="title" :rows="rows" :champions="champions"
       @start="emit('start')" @lobby="emit('lobby')"
     >
       <template #cards="{ seat }"><PlayingCard v-for="card in game.result.hands[seat]" :key="card" :card="card" /></template>
@@ -146,6 +172,21 @@ const rows = computed(() => {
 </template>
 
 <style scoped>
+/* Bài của người chưa xét: cả chồng bài là một nút. */
+.check { position: relative; display: flex; justify-content: center; min-width: 0; max-width: 100%; padding: 0; border: 0; background: none; }
+.check::after { content: ''; position: absolute; inset: -10px -6px; }
+.check b { position: absolute; top: 50%; left: 50%; translate: -50% -50%; padding: 1px 9px; border-radius: 99px; background: var(--gold); color: var(--ink); font-size: 14px; line-height: 1.4; box-shadow: 0 2px 0 var(--gold-deep, rgb(0 0 0 / 35%)); }
+.check i { display: none; font-style: normal; }
+.check:hover b { filter: brightness(1.1); }
+/* Bàn đông trên điện thoại: nút che gần hết bài nên ghi luôn số lá, và mọc về phía giữa bàn. */
+@media (max-width: 899px), (max-height: 500px) {
+  div :deep(.crowd .check b) { padding: 1px 6px; font-size: 13px; white-space: nowrap; }
+  div :deep(.crowd .check i) { display: inline; }
+}
+@media (min-width: 600px) and (max-height: 500px) {
+  div :deep(.crowd .left .check b) { left: 0; translate: 0 -50%; }
+  div :deep(.crowd .right .check b) { left: auto; right: 0; translate: 0 -50%; }
+}
 p { font-weight: 600; text-align: center; }
 .dealer { justify-self: center; padding: 0 8px; border-radius: 6px; background: var(--gold); color: var(--ink); font-weight: 800; }
 .own { --cw: clamp(66px, 19vw, 92px); display: grid; justify-items: center; gap: 8px; min-height: calc(var(--cw) * 1.42 + 34px); align-content: start; }

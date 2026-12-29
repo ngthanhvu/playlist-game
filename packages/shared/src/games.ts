@@ -1,4 +1,4 @@
-import type { BaiCaoMove, BaiCaoView, CaroMove, CaroView, OAnQuanMove, OAnQuanView, PokerMove, PokerView, TienLenMove, TienLenView, UnoMove, UnoView, XiDachMove, XiDachView } from '@game/core'
+import type { BaiCaoMove, BaiCaoView, BauCuaMove, BauCuaView, CaroMove, CaroView, LiengMove, LiengView, LotoMove, LotoView, OAnQuanMove, OAnQuanView, PokerMove, PokerView, TienLenMove, TienLenView, UnoMove, UnoView, XiDachMove, XiDachView } from '@game/core'
 
 export interface GameOption {
   key: string
@@ -30,11 +30,20 @@ export const GAMES = {
     name: 'Xì dách', minPlayers: 2, maxPlayers: 7, unit: 'chip', startingBank: 1000,
     options: [{ key: 'bonus', label: 'Xì bàng ăn ba, xì dách và ngũ linh ăn đôi', default: false }],
   },
-  baicao: {
-    name: 'Bài cào', minPlayers: 2, maxPlayers: 10, unit: 'chip', startingBank: 1000,
-    options: [{ key: 'bonus', label: 'Ba tây ăn ba, chín nút ăn đôi', default: false }],
+  baicao: { name: 'Bài cào', minPlayers: 2, maxPlayers: 10, unit: 'chip', startingBank: 1000, options: [] },
+  lieng: {
+    name: 'Liêng', minPlayers: 2, maxPlayers: 10, unit: 'chip', startingBank: 1000,
+    options: [{ key: 'suits', label: 'Bằng nhau thì so lá lớn nhất, rồi tới chất', default: false }],
   },
   poker: { name: 'Poker', minPlayers: 2, maxPlayers: 9, unit: 'chip', startingBank: 1000, options: [] },
+  baucua: { name: 'Bầu cua', minPlayers: 2, maxPlayers: 10, unit: 'chip', startingBank: 1000, options: [] },
+  loto: {
+    name: 'Lô tô', minPlayers: 2, maxPlayers: 10, unit: 'ván', startingBank: 0,
+    options: [
+      { key: 'auto', label: 'Máy dò số giúp, chỉ cần hô kinh', default: false },
+      { key: 'fast', label: 'Kêu số nhanh, 3 giây một số', default: false },
+    ],
+  },
   caro: {
     name: 'Ca rô', minPlayers: 2, maxPlayers: 2, unit: 'ván', startingBank: 0,
     options: [{ key: 'blocked', label: 'Chặn hai đầu thì không thắng', default: true }],
@@ -54,7 +63,10 @@ export interface GameMoves {
   uno: UnoMove
   xidach: XiDachMove
   baicao: BaiCaoMove
+  lieng: LiengMove
   poker: PokerMove
+  baucua: BauCuaMove
+  loto: LotoMove
   caro: CaroMove
   oanquan: OAnQuanMove
 }
@@ -63,7 +75,10 @@ export interface GameViews {
   uno: UnoView
   xidach: XiDachView
   baicao: BaiCaoView
+  lieng: LiengView
   poker: PokerView
+  baucua: BauCuaView
+  loto: LotoView
   caro: CaroView
   oanquan: OAnQuanView
 }

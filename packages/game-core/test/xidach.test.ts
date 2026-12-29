@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { compareXiDach, evaluateXiDach, parseCards, xiDach, type XiDachMove, type XiDachState } from '../src'
+import { compareXiDach, evaluateXiDach, parseCards, pickDealer, xiDach, type XiDachMove, type XiDachState } from '../src'
 import { seeded } from './seeded'
 
 const hand = (text: string) => evaluateXiDach(parseCards(text))
@@ -31,7 +31,7 @@ describe('tính điểm', () => {
 function table(hands: string[], deck = '', extra: Partial<XiDachState> = {}): XiDachState {
   return {
     bonus: false, deck: parseCards(deck).reverse(), hands: hands.map(parseCards), bank: hands.map(() => 1000),
-    dealer: 0, streak: 1, bets: hands.map(() => null), phase: 'bet', turn: 0, stood: hands.map(() => false), ...extra,
+    dealer: 0, bets: hands.map(() => null), phase: 'bet', turn: 0, stood: hands.map(() => false), settled: hands.map(() => null), ...extra,
   }
 }
 const go = (state: XiDachState, ...moves: [number, XiDachMove | 'draw' | 'stand' | number][]) =>
@@ -108,16 +108,58 @@ describe('xì bàng, xì dách', () => {
   })
 })
 
-it('đổi cái sau mỗi 5 ván', () => {
-  const random = seeded(1)
-  let carry: { lead: number | null; streak: number } = { lead: null, streak: 0 }
-  const dealers: number[] = []
-  for (let i = 0; i < 16; i++) {
-    const state = xiDach.setup({ players: 3, ...carry }, random)
-    dealers.push(state.dealer)
-    carry = xiDach.carry(state)
-  }
-  expect(dealers.join('')).toBe('0000011111222220')
+describe('nhà cái xét từng người', () => {
+  // Cái 15 điểm; ghế 1 dằn 20, ghế 2 quắc 25. Lá rút tiếp của cái là 6 (thành 21).
+  const ready = () => go(table(['9s 6h', 'Ks Qh', '9d 6d'], 'Kd 6c'), [1, 10], [2, 20], [1, 'stand'], [2, 'draw'], [2, 'stand'])
+
+  it('chốt với người bị xét theo điểm lúc đó, rồi rút tiếp đấu với người còn lại', () => {
+    let state = go(ready(), [0, { type: 'check', seat: 2 }])
+    expect(state).toMatchObject({ phase: 'play', turn: 0 })
+    expect(xiDach.viewFor(state, 1)).toMatchObject({ settled: [null, null, -20], shown: [null, null, parseCards('9d 6d Kd')] })
+    expect(JSON.stringify(xiDach.viewFor(state, 1).shown[0])).toBe('null')
+    state = go(state, [0, 'draw'], [0, 'stand'])
+    expect(xiDach.scores(state)).toEqual([30, -10, -20])
+  })
+  it('đã thua khi bị xét thì cái rút quắc cũng không đổi', () => {
+    const state = go({ ...ready(), deck: parseCards('Kc') }, [0, { type: 'check', seat: 2 }], [0, 'draw'], [0, 'stand'])
+    expect(xiDach.scores(state)).toEqual([10, 10, -20])
+  })
+  it('xét người cuối cùng là hết ván', () => {
+    const state = go(ready(), [0, { type: 'check', seat: 2 }], [0, { type: 'check', seat: 1 }])
+    expect(state.phase).toBe('over')
+    expect(xiDach.scores(state)).toEqual([10, 10, -20])
+  })
+  it('chặn xét sai', () => {
+    const check = (seat: number) => ({ type: 'check', seat }) as const
+    const state = ready()
+    expect(() => go(state, [0, check(0)])).toThrow('không còn bài')
+    expect(() => go(state, [0, check(9)])).toThrow('không còn bài')
+    expect(() => go(state, [0, check(2)], [0, check(2)])).toThrow('không còn bài')
+    expect(() => go(state, [1, check(2)])).toThrow('Chưa tới lượt')
+    expect(() => go(go(table(['9s 6h', '9d 8d']), [1, 10]), [1, check(1)])).toThrow('Chỉ nhà cái')
+    expect(() => go(go(table(['9s 2h', '9d 8d']), [1, 10], [1, 'stand']), [0, check(1)])).toThrow('Chưa đủ tuổi')
+    expect(() => go(state, [0, 'draw'], [0, check(1)])).toThrow('xét cả bàn')
+  })
+})
+
+describe('chọn nhà cái', () => {
+  it('ván đầu ai cũng có thể làm cái', () => {
+    const random = seeded(1)
+    const count = [0, 0, 0, 0]
+    for (let i = 0; i < 4000; i++) count[xiDach.setup({ players: 4 }, random).dealer]!++
+    for (const n of count) expect(n).toBeGreaterThan(850)
+  })
+  it('các ván sau cũng ngẫu nhiên, chia đều, không ai hai ván liền', () => {
+    const random = seeded(2)
+    const count = [0, 0, 0, 0]
+    let last = 0
+    for (let i = 0; i < 4000; i++) {
+      const next = pickDealer(4, last, random)
+      expect(next).not.toBe(last)
+      count[(last = next)]!++
+    }
+    for (const n of count) expect(n).toBeGreaterThan(850)
+  })
 })
 
 it('1000 ván ngẫu nhiên: luôn kết thúc, chip không tự sinh ra', () => {

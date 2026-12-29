@@ -197,6 +197,6 @@ export const oAnQuan = {
   isOver: (state) => state.over,
   scores: scoresOf,
   // Hai người thay phiên nhau đi trước.
-  carry: (state) => ({ lead: 1 - state.first, streak: 1 }),
+  carry: (state) => ({ lead: 1 - state.first }),
   pauseMs: ({ last, young }) => (last ? sowTiming(sow(last.before, last.cell, last.dir, young).steps).total : 0),
 } satisfies Game<OAnQuanState, OAnQuanMove, OAnQuanView>

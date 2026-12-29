@@ -59,8 +59,11 @@ describe('lượt chơi', () => {
     expect(state).toMatchObject({ turn: 0, table: null, passed: [false, false, false] })
   })
   it('người thắng vòng hết bài thì người kế tiếp được đi', () => {
-    let state = deal(['3s', '4s 9c', '5s 6s'])
+    let state = deal(['3s Ks', '4s 9c Jc', '5s 6s 7s'])
     state = play(state, 0, '3s')
+    state = play(state, 1, '4s')
+    state = play(state, 2, '5s')
+    state = play(state, 0, 'Ks')
     state = pass(state, 1)
     state = pass(state, 2)
     expect(state).toMatchObject({ turn: 1, table: null, finished: [0] })
@@ -82,10 +85,10 @@ describe('lượt chơi', () => {
 
 describe('tính điểm', () => {
   it('bàn 4: +2 +1 −1 −2, người chót chịu thêm thối', () => {
-    let state = deal(['3s', '4s', '5s', '6s 2h 2s'])
-    state = play(state, 0, '3s')
-    state = play(state, 1, '4s')
-    state = play(state, 2, '5s')
+    let state = deal(['3s 7s', '4s 8s', '5s 9s', '6s 10s 2h 2s'])
+    for (const [player, card] of [[0, '3s'], [1, '4s'], [2, '5s'], [3, '6s'], [0, '7s'], [1, '8s'], [2, '9s']] as const) {
+      state = play(state, player, card)
+    }
     expect(tienLen.isOver(state)).toBe(true)
     expect(state.finished).toEqual([0, 1, 2, 3])
     expect(tienLen.scores(state)).toEqual([2, 1, -1, -5])
@@ -96,6 +99,92 @@ describe('tính điểm', () => {
     ['5s 5c 5d 5h 6s 6c 7s 7c', 2], ['5s 5c 5d 5h 9s 9c 9d 9h 2h', 6], ['As Kd', 0],
   ])('thối %s trừ %i', (hand, total) => {
     expect(leftoverPenalty(parseCards(hand)).total).toBe(total)
+  })
+})
+
+describe('cháy bài', () => {
+  it('có người về nhất mà chưa đánh lá nào thì nghỉ luôn, về bét và vẫn chịu thối', () => {
+    let state = deal(['3s 9s', '4s 10s Js', '5s 6s 2h', '7s Qs Ks'])
+    state = play(state, 0, '3s')
+    state = play(state, 1, '4s')
+    state = pass(state, 2)
+    state = play(state, 3, '7s')
+    expect(state.burnt).toEqual([])
+    state = play(state, 0, '9s')
+    expect(state).toMatchObject({ finished: [0], burnt: [2], turn: 1 })
+    expect(tienLen.viewFor(state, 1).burnt).toEqual([2])
+    state = pass(pass(state, 1), 3)
+    // Vòng mới bỏ qua cả người đã về lẫn người cháy.
+    expect(state).toMatchObject({ turn: 1, table: null })
+    state = play(state, 1, '10s')
+    expect(state.turn).toBe(3)
+    expect(tienLen.legalMoves(state, 2)).toEqual([])
+    state = play(state, 3, 'Qs')
+    state = pass(state, 1)
+    state = play(state, 3, 'Ks')
+    expect(state.finished).toEqual([0, 3, 1, 2])
+    expect(tienLen.scores(state)).toEqual([2, -1, -4, 1])
+  })
+  it('chỉ còn một người chưa cháy thì hết ván, những người cháy cùng điểm bét', () => {
+    let state = deal(['3s 9s', '4s 10s', '5s 6s', '7s Qs'])
+    state = play(state, 0, '3s')
+    state = play(state, 1, '4s')
+    state = pass(pass(state, 2), 3)
+    state = play(state, 0, '9s')
+    expect(state).toMatchObject({ finished: [0, 1, 2, 3], burnt: [2, 3] })
+    expect(tienLen.isOver(state)).toBe(true)
+    expect(tienLen.scores(state)).toEqual([2, 1, -2, -2])
+  })
+  it('cả bàn cháy hết thì chỉ người nhất có điểm', () => {
+    let state = deal(['3s 9s', '4s 10s', '5s 6s'])
+    state = play(state, 0, '3s')
+    state = pass(pass(state, 1), 2)
+    state = play(state, 0, '9s')
+    expect(state).toMatchObject({ finished: [0, 1, 2], burnt: [1, 2] })
+    expect(tienLen.scores(state)).toEqual([1, -1, -1])
+  })
+  it('bàn 2 người: cháy thì vẫn mất 1 như thua thường', () => {
+    let state = deal(['3s 9s', '4s 10s'])
+    state = play(state, 0, '3s')
+    state = pass(state, 1)
+    state = play(state, 0, '9s')
+    expect(state.burnt).toEqual([1])
+    expect(tienLen.scores(state)).toEqual([1, -1])
+  })
+})
+
+describe('chặt', () => {
+  it.each([
+    ['2s', '4s 4c 4d 4h', 1], ['2h', '4s 4c 4d 4h', 2], ['2h', '4s 4c 5s 5c 6s 6c', 2],
+    ['2s 2h', '4s 4c 4d 4h', 3], ['3s 3c 3d 3h', '4s 4c 4d 4h', 2],
+  ])('%s bị %s chặt: mất %i', (victim, bomb, points) => {
+    let state = deal([`${victim} 7s`, `${bomb} 9s`, '5h 6h 8h'], 0)
+    state = play(state, 0, victim)
+    state = play(state, 1, bomb)
+    expect(state.chops).toEqual([{ by: 1, from: 0, points, chain: 1 }])
+  })
+  it('chặt chồng: người bị chặt sau cùng trả hết, người đầu không mất', () => {
+    let state = deal(['2h 7s', '4s 4c 4d 4h 9s', '5s 5c 5d 5h'], 0)
+    state = play(state, 0, '2h')
+    state = play(state, 1, '4s 4c 4d 4h')
+    state = play(state, 2, '5s 5c 5d 5h')
+    expect(state.chops).toEqual([{ by: 2, from: 1, points: 4, chain: 2 }])
+    state = pass(pass(state, 0), 1)
+    state = play(state, 0, '7s')
+    expect(state.finished).toEqual([2, 0, 1])
+    expect(tienLen.viewFor(state, 0).result).toMatchObject({ scores: [0, -5, 5], chopped: [0, -4, 4] })
+  })
+  it('hai lần chặt ở hai vòng thì tính riêng; heo đè heo không phải chặt', () => {
+    let state = deal(['2s 2d 7s', '2c 4s 4c 4d 4h 6s 6c 6d 6h 9s'], 0)
+    state = play(state, 0, '2s')
+    state = play(state, 1, '2c')
+    expect(state.chops).toEqual([])
+    state = play(state, 0, '2d')
+    state = play(state, 1, '4s 4c 4d 4h')
+    state = pass(state, 0)
+    state = play(state, 1, '6s 6c 6d 6h')
+    expect(state.table?.chop).toBe(false)
+    expect(state.chops).toHaveLength(1)
   })
 })
 
@@ -126,7 +215,7 @@ describe('viewFor', () => {
     const view = tienLen.viewFor(state, 1)
     expect(view).toEqual({
       you: 1, hand: parseCards('4s 9c'), cardCounts: [2, 2, 2], turn: 0, table: null,
-      passed: [false, false, false], finished: [], mustInclude: null, result: null,
+      passed: [false, false, false], finished: [], burnt: [], chops: [], mustInclude: null, result: null,
     })
   })
 })
@@ -145,6 +234,10 @@ it('500 ván ngẫu nhiên luôn kết thúc hợp lệ', () => {
     if (!state.instant) {
       expect([...state.finished].sort()).toEqual(Array.from({ length: players }, (_, p) => p))
     }
+    // Cháy đúng những người còn nguyên 13 lá lúc có người về nhất, và luôn đứng cuối.
+    expect(state.burnt.every((seat) => state.hands[seat]!.length === 13)).toBe(true)
+    if (!state.instant) expect(state.finished.slice(players - state.burnt.length)).toEqual(state.burnt)
     expect(tienLen.scores(state)).toHaveLength(players)
+    expect(tienLen.viewFor(state, 0).result!.chopped.reduce((a, b) => a + b, 0)).toBe(0)
   }
 })

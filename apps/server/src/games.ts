@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { BET_MIN, CARO_CELLS, OAQ_CELLS, UNO_DECK_SIZE, baiCao, canStandXiDach, caro, oAnQuan, poker, tienLen, uno, xiDach, type Game, type RandomInt } from '@game/core'
-import { baiCaoBot, caroBot, oAnQuanBot, pokerBot, tienLenBot, unoBot, xiDachBot } from '@game/bots'
+import { BAUCUA_FACES, BET_MIN, CARO_CELLS, OAQ_CELLS, UNO_DECK_SIZE, baiCao, bauCua, canStandXiDach, caro, lieng, loto, oAnQuan, poker, tienLen, uno, xiDach, type Game, type RandomInt } from '@game/core'
+import { baiCaoBot, bauCuaBot, caroBot, liengBot, lotoBot, oAnQuanBot, pokerBot, tienLenBot, unoBot, xiDachBot } from '@game/bots'
 import type { GameId, GameMoves, GameViews } from '@game/shared'
 
 export interface GameEntry<State = any, Move = any, View = any> {
@@ -12,6 +12,13 @@ export interface GameEntry<State = any, Move = any, View = any> {
   timeout(view: View): Move
 }
 
+/** Nước cược của Poker, Bài cào và Liêng. */
+const betMove = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('fold') }),
+  z.object({ type: z.literal('check') }),
+  z.object({ type: z.literal('call') }),
+  z.object({ type: z.literal('raise'), to: z.number().int().positive() }),
+])
 const card = z.number().int().min(0).max(51)
 
 export const games: { [K in GameId]: GameEntry<any, GameMoves[K], GameViews[K]> } = {
@@ -44,6 +51,7 @@ export const games: { [K in GameId]: GameEntry<any, GameMoves[K], GameViews[K]> 
       z.object({ type: z.literal('bet'), amount: z.number().int() }),
       z.object({ type: z.literal('draw') }),
       z.object({ type: z.literal('stand') }),
+      z.object({ type: z.literal('check'), seat: z.number().int().min(0) }),
     ]),
     bot: xiDachBot,
     timeout: (view) =>
@@ -52,21 +60,32 @@ export const games: { [K in GameId]: GameEntry<any, GameMoves[K], GameViews[K]> 
   },
   baicao: {
     rules: baiCao,
-    move: z.discriminatedUnion('type', [
-      z.object({ type: z.literal('bet'), amount: z.number().int() }),
-      z.object({ type: z.literal('open') }),
-    ]),
+    move: betMove,
     bot: baiCaoBot,
-    timeout: (view) => (view.phase === 'bet' ? { type: 'bet', amount: BET_MIN } : { type: 'open' }),
+    timeout: (view) => ({ type: view.toCall === 0 ? 'check' : 'fold' }),
+  },
+  lieng: {
+    rules: lieng,
+    move: betMove,
+    bot: liengBot,
+    timeout: (view) => ({ type: view.toCall === 0 ? 'check' : 'fold' }),
+  },
+  baucua: {
+    rules: bauCua,
+    move: z.object({ type: z.literal('bet'), bets: z.array(z.number().int()).length(BAUCUA_FACES.length), done: z.boolean() }),
+    bot: bauCuaBot,
+    // Đặt tới đâu tính tới đó, chưa đặt thì nghỉ ván này.
+    timeout: (view) => ({ type: 'bet', bets: view.bets[view.you] ?? BAUCUA_FACES.map(() => 0), done: true }),
+  },
+  loto: {
+    rules: loto,
+    move: z.object({ type: z.literal('kinh') }),
+    bot: lotoBot,
+    timeout: lotoBot,
   },
   poker: {
     rules: poker,
-    move: z.discriminatedUnion('type', [
-      z.object({ type: z.literal('fold') }),
-      z.object({ type: z.literal('check') }),
-      z.object({ type: z.literal('call') }),
-      z.object({ type: z.literal('raise'), to: z.number().int().positive() }),
-    ]),
+    move: betMove,
     bot: pokerBot,
     timeout: (view) => ({ type: view.toCall === 0 ? 'check' : 'fold' }),
   },

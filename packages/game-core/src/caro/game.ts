@@ -107,5 +107,5 @@ export const caro = {
   isOver,
   scores: scoresOf,
   // Hai người thay phiên nhau đi trước.
-  carry: (state) => ({ lead: 1 - state.first, streak: 1 }),
+  carry: (state) => ({ lead: 1 - state.first }),
 } satisfies Game<CaroState, CaroMove, CaroView>

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { addBots, createRoom, outside, pickGame, playRound, start } from './helpers'
+import { addBots, createRoom, openDetails, outside, pickGame, playRound, start } from './helpers'
 
 test('Poker: 3 ván với bot, có tố và tất tay', async ({ page }, info) => {
   const errors: string[] = []
@@ -18,17 +18,17 @@ test('Poker: 3 ván với bot, có tố và tất tay', async ({ page }, info) =
         const raise = page.getByRole('button', { name: /^Tố/ })
         if (await raise.isEnabled().catch(() => false)) {
           await press(/^Tố/)
-          await press(/^Tất tay$/)
-          return press(/^Tất tay \d+/)
+          await press(/^Tất tay/)
+          return press(/^Tất tay \d+ bỏ thêm \d+$/)
         }
       } else if (!raised && (await page.getByRole('button', { name: /^Tố/ }).isEnabled().catch(() => false))) {
         await page.waitForTimeout(400)
         await page.screenshot({ path: info.outputPath('pk-choi.png') })
         await press(/^Tố/)
-        await press(/^Pot/)
+        await press(/^Lớn \d+$/)
         await page.screenshot({ path: info.outputPath('pk-to.png') })
         expect(await outside(page)).toEqual([])
-        await press(/^(Tố lên|Tất tay) \d+/)
+        await press(/^(Tố lên|Tất tay) \d+ bỏ thêm \d+$/)
         raised = true
         return
       }
@@ -39,6 +39,8 @@ test('Poker: 3 ván với bot, có tố và tất tay', async ({ page }, info) =
       page.locator(`[role=dialog] ${selector}`).evaluateAll((all) =>
         all.map((el) => Number(el.textContent!.replace('−', '-').replace(/[^\d-]/g, ''))))
     const sum = (list: number[]) => list.reduce((a, b) => a + b, 0)
+    expect(sum(await numbers('.score'))).toBe(0)
+    await openDetails(page)
     expect(sum(await numbers('.score'))).toBe(0)
     expect(sum(await numbers('.total')) % 1000).toBe(0)
     await page.screenshot({ path: info.outputPath(`pk-ket-qua-${round}.png`) })

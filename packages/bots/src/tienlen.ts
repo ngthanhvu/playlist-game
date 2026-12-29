@@ -13,10 +13,12 @@ export function tienLenBot(view: TienLenView): TienLenMove {
   const memo = new Map<string, number>()
   const turnsNow = turnsToFinish(countRanks(view.hand), memo)
   const fewestOpponentCards = Math.min(
-    ...view.cardCounts.filter((n, seat) => seat !== view.you && n > 0),
+    ...view.cardCounts.filter((n, seat) => seat !== view.you && n > 0 && !view.burnt.includes(seat)),
   )
+  // Còn nguyên tay bài mà có người sắp về thì phải ra được một lá, không thì cháy.
   // Sắp hết ván thì giữ heo chỉ để thối.
-  const endgame = fewestOpponentCards <= 3 || turnsNow <= 3
+  const cold = view.finished.length === 0 && view.hand.length === 13 && fewestOpponentCards <= 6
+  const endgame = cold || fewestOpponentCards <= 3 || turnsNow <= 3
 
   const cost = (combo: Combo): number => {
     const rest = view.hand.filter((card) => !combo.cards.includes(card))
@@ -34,6 +36,6 @@ export function tienLenBot(view: TienLenView): TienLenMove {
     .map((combo) => ({ combo, cost: cost(combo) }))
     .reduce((a, b) => (b.cost < a.cost ? b : a))
 
-  if (current && best.cost > turnsNow * 10 + (endgame ? 12 : 3)) return pass
+  if (current && !cold && best.cost > turnsNow * 10 + (endgame ? 12 : 3)) return pass
   return { type: 'play', cards: best.combo.cards }
 }

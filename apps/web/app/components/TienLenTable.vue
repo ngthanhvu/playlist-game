@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {
-  beats, cardLabel, classify, legalCombos, suggestCombos, tapCard,
+  arrangeHand, beats, cardLabel, classify, legalCombos, suggestCombos, tapCard,
   type Card, type InstantWin, type LeftoverPenalty, type TienLenMove, type TienLenView,
 } from '@game/core'
 import type { RoomView } from '@game/shared'
@@ -10,6 +10,7 @@ const emit = defineEmits<{ move: [move: TienLenMove]; back: []; start: []; lobby
 
 const game = computed(() => props.view)
 const seats = computed(() => props.room.table!.seats)
+const nameOf = (seat: number) => (seat === game.value.you ? 'bạn' : seats.value[seat]!.name)
 const myTurn = computed(() => game.value.turn === game.value.you)
 const placeName = (seat: number) => {
   const place = game.value.finished.indexOf(seat) + 1
@@ -27,6 +28,11 @@ function toggle(card: Card) {
   const { hand, table, mustInclude } = game.value
   selected.value = new Set(tapCard(hand, [...selected.value], card, (myTurn.value && table?.combo) || null, mustInclude))
 }
+
+// --- Xếp bài ---
+/** Bật thì gom bài thành từng bộ, tắt thì xếp từ nhỏ tới lớn. Giữ nguyên qua các ván. */
+const arranged = ref(false)
+const groups = computed(() => (arranged.value ? arrangeHand(game.value.hand) : undefined))
 
 const combo = computed(() => classify([...selected.value]))
 const canPass = computed(() => myTurn.value && game.value.table !== null)
@@ -55,7 +61,8 @@ const playable = computed(() => {
 })
 
 const hint = computed(() => {
-  const { finished, you, passed, table, mustInclude } = game.value
+  const { burnt, finished, you, passed, table, mustInclude } = game.value
+  if (burnt.includes(you)) return 'Bạn bị cháy bài, về bét ván này'
   if (finished.includes(you)) return 'Bạn đã hết bài'
   if (!myTurn.value) return passed[you] ? 'Bạn đã bỏ lượt, chờ vòng mới' : 'Chờ tới lượt bạn'
   if (!hasLegalPlay.value) return 'Không đè được, bỏ lượt thôi'
@@ -83,6 +90,7 @@ function onKey(event: KeyboardEvent) {
   } else if (event.key.toLowerCase() === 'b' && canPass.value) pass()
   else if (event.key === 'Escape') selected.value.clear()
   else if (event.key.toLowerCase() === 'g') suggest()
+  else if (event.key.toLowerCase() === 'x') arranged.value = !arranged.value
 }
 onMounted(() => addEventListener('keydown', onKey))
 onBeforeUnmount(() => removeEventListener('keydown', onKey))
@@ -98,11 +106,22 @@ watch(
     const starts = table.combo.cards.map((card) => root.value?.querySelector(`[data-card="${card}"]`)?.getBoundingClientRect())
     await nextTick()
     flyFrom(root.value?.querySelector(`[data-seat="${table.player}"]`), root.value?.querySelector('.pile')?.children, starts)
-    if (table.chop) stamp('Chặt!')
+    if (!table.chop) return
+    const { by, from, points, chain } = game.value.chops.at(-1)!
+    stamp(chain > 1 ? 'Chặt chồng!' : 'Chặt!')
+    const at = (seat: number) => root.value?.querySelector(seat === game.value.you ? '.me' : `[data-seat="${seat}"]`)
+    floatScore(at(by), points, 0.3)
+    floatScore(at(from), -points, 0.3)
   },
 )
 const deal = () => dealIn(root.value?.querySelectorAll('.hand li'))
 watch(() => props.room.round, () => nextTick(deal))
+watch(
+  () => game.value.burnt.length,
+  (now, before) => {
+    if (now > 0 && before === 0 && !game.value.table?.chop) stamp('Cháy bài!')
+  },
+)
 onMounted(deal)
 
 // --- Kết quả ---
@@ -114,10 +133,26 @@ const INSTANT_NAMES: Record<InstantWin, string> = {
 }
 /** Tới trắng thì chưa ai kịp đánh lá nào, hiện bảng ngay. */
 const showResult = useDelayedResult(() => game.value.result !== null, () => (game.value.result?.instant ? 0 : 1200))
+const match = computed(() => props.room.table!.match!)
+/** Về nhất là đội cúp ngay, dù ván chưa xong; hết trận thì cúp về tay người vô địch. */
+const champions = computed(() => {
+  const { result, finished } = game.value
+  if (result && match.value.over) {
+    const best = match.value.standings.filter((one) => one.place === 1).map((one) => one.id)
+    return seats.value.flatMap(({ id }, seat) => (best.includes(id) ? [seat] : []))
+  }
+  return result ? result.ranking.slice(0, 1) : finished.slice(0, 1)
+})
 const title = computed(() => {
-  const { result, you } = game.value
+  const { result, you, burnt } = game.value
   if (!result) return ''
+  if (match.value.over) {
+    const champions = match.value.standings.filter((one) => one.place === 1)
+    if (champions.length > 1) return 'Đồng vô địch'
+    return champions[0]!.id === props.room.you ? 'Bạn vô địch!' : `${champions[0]!.name} vô địch!`
+  }
   if (result.instant) return 'Tới trắng'
+  if (burnt.includes(you)) return 'Bạn bị cháy bài'
   const place = result.ranking.indexOf(you)
   if (place === 0) return 'Bạn về nhất'
   return place === seats.value.length - 1 ? 'Bạn về bét' : `Bạn về thứ ${place + 1}`
@@ -129,16 +164,22 @@ const subtitle = computed(() => {
   return `${winner === you ? 'Bạn' : seats.value[winner]!.name} có ${INSTANT_NAMES[result.instant]}`
 })
 const rows = computed(() => {
-  const { result } = game.value
+  const { result, burnt } = game.value
   if (!result) return []
   const rest = seats.value.map((_, seat) => seat).filter((seat) => !result.ranking.includes(seat))
   return [...result.ranking, ...rest].map((seat) => ({
     seat,
     score: result.scores[seat]!,
-    note: describe(result.penalties[seat] ?? null),
-    bad: true,
+    note: [burnt.includes(seat) ? 'Cháy bài' : '', describe(result.penalties[seat] ?? null), chopNote(result.chopped[seat]!)].filter(Boolean).join(' · '),
+    bad: burnt.includes(seat) || Boolean(result.penalties[seat]?.total) || result.chopped[seat]! < 0,
   }))
 })
+const worth = (points: number) => {
+  const { coins, stake } = props.room.config
+  return coins ? showScore(points * stake, 'xu') : points
+}
+/** Cộng trừ mọi lần chặt trong ván; vừa chặt vừa bị chặt ngang nhau thì thôi. */
+const chopNote = (points: number) => (points > 0 ? `Chặt được: +${worth(points)}` : points < 0 ? `Bị chặt: −${worth(-points)}` : '')
 function describe(penalty: LeftoverPenalty | null): string {
   if (!penalty?.total) return ''
   const parts = [
@@ -146,8 +187,7 @@ function describe(penalty: LeftoverPenalty | null): string {
     penalty.redTwos && `${penalty.redTwos} heo đỏ`,
     penalty.bombs && `${penalty.bombs} hàng`,
   ].filter(Boolean)
-  const { coins, stake } = props.room.config
-  return `Thối ${parts.join(', ')}: −${coins ? showScore(penalty.total * stake, 'xu') : penalty.total}`
+  return `Thối ${parts.join(', ')}: −${worth(penalty.total)}`
 }
 </script>
 
@@ -158,12 +198,15 @@ function describe(penalty: LeftoverPenalty | null): string {
       :you="game.you"
       :active="game.turn === null ? [] : [game.turn]"
       :hint="hint"
-      :notes="game.passed.map((passed) => (passed ? 'Bỏ lượt' : undefined))"
-      :dim="game.passed"
+      :notes="game.passed.map((passed, seat) => (passed && !game.burnt.includes(seat) ? 'Bỏ lượt' : undefined))"
+      :dim="game.passed.map((passed, seat) => passed || game.burnt.includes(seat))"
+      :champions="champions"
       @back="emit('back')"
     >
+      <template #tools><StandingsButton v-bind="match" :you="room.you" :target="room.config.target" /></template>
       <template #seat="{ seat }">
-        <template v-if="game.finished.includes(seat)">{{ placeName(seat) }}</template>
+        <template v-if="game.burnt.includes(seat)">Cháy bài</template>
+        <template v-else-if="game.finished.includes(seat)">{{ placeName(seat) }}</template>
         <CardCount v-else :count="game.cardCounts[seat]!" />
       </template>
 
@@ -171,7 +214,8 @@ function describe(penalty: LeftoverPenalty | null): string {
         <div v-if="game.table" class="played">
           <p :class="{ chop: game.table.chop }">
             {{ game.table.player === game.you ? 'Bạn' : seats[game.table.player]!.name }}
-            {{ game.table.chop ? 'chặt!' : 'đánh' }}
+            <template v-if="game.table.chop">chặt {{ nameOf(game.chops.at(-1)!.from) }}! +{{ worth(game.chops.at(-1)!.points) }}</template>
+            <template v-else>đánh</template>
           </p>
           <div
             :key="game.table.combo.cards.join()"
@@ -186,13 +230,14 @@ function describe(penalty: LeftoverPenalty | null): string {
       </template>
 
       <template #actions>
+        <button class="btn plain" :aria-pressed="arranged" :disabled="!game.hand.length" aria-keyshortcuts="X" @click="arranged = !arranged">Xếp bài <kbd>X</kbd></button>
         <button class="btn" :class="{ plain: hasLegalPlay }" :disabled="!canPass" aria-keyshortcuts="B" @click="pass">Bỏ lượt <kbd>B</kbd></button>
         <button class="btn plain" :disabled="!hasLegalPlay" aria-keyshortcuts="G" @click="suggest">Gợi ý <kbd>G</kbd></button>
         <button class="btn" :disabled="!canPlay" aria-keyshortcuts="Enter" @click="submit">Đánh <kbd>Enter</kbd></button>
       </template>
 
       <template #hand>
-        <HandCards :cards="game.hand" :pressed="(card) => selected.has(card)" :label="cardLabel" @pick="toggle">
+        <HandCards :cards="groups?.flat() ?? game.hand" :groups="groups" :pressed="(card) => selected.has(card)" :label="cardLabel" @pick="toggle">
           <template #default="{ card }"><PlayingCard :card="card" :class="{ off: playable && !playable.has(card) }" /></template>
         </HandCards>
       </template>
@@ -200,9 +245,12 @@ function describe(penalty: LeftoverPenalty | null): string {
 
     <ResultPanel
       v-if="game.result && showResult"
-      :room="room" :you="game.you" :title="title" :subtitle="subtitle" :rows="rows"
+      :key="room.round"
+      :room="room" :you="game.you" :title="title" :subtitle="subtitle" :rows="rows" :champions="champions"
+      :again="match.over ? 'Trận mới' : undefined"
       @start="emit('start')" @lobby="emit('lobby')"
     >
+      <template #board><StandingsTable v-bind="match" :you="room.you" :target="room.config.target" /></template>
       <template #cards="{ seat }">
         <PlayingCard v-for="card in game.result.hands[seat]" :key="card" :card="card" />
       </template>
@@ -213,7 +261,7 @@ function describe(penalty: LeftoverPenalty | null): string {
 <style scoped>
 .played { display: grid; justify-items: center; gap: 8px; }
 p { font-weight: 600; }
-.chop { font: 400 30px/1.2 var(--display); color: var(--gold); }
+.chop { font: 400 clamp(18px, 4.6vw, 30px)/1.2 var(--display); color: var(--gold); text-align: center; text-wrap: balance; }
 .pile { --cw: clamp(46px, 13vw, 62px); display: flex; }
 .pile > * + * { margin-left: calc(var(--cw) * -0.42); }
 /* Bài thả xuống bàn không bao giờ thẳng hàng. */
@@ -224,21 +272,47 @@ p { font-weight: 600; }
 .card { transition: filter 0.2s; }
 .card.off { filter: brightness(0.52) saturate(0.7); }
 
-/* Điện thoại dọc: ba nút nằm riêng một hàng, chia đều cho dễ bấm. */
+/* Đang bật xếp bài. */
+.btn[aria-pressed='true'] { outline: 3px solid var(--gold); outline-offset: -3px; }
+
+/* Điện thoại dọc: các nút nằm riêng một hàng, chia đều cho dễ bấm. */
 @media (max-width: 599px) {
   :deep(.bar) { grid-template-columns: minmax(0, 1fr); margin-bottom: 26px; }
   :deep(.bar .me) { grid-row: 2; }
   :deep(.actions) { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
-  :deep(.actions .btn) { padding: 0 8px; }
+  :deep(.bar .actions) { gap: 6px; }
+  :deep(.actions .btn) { padding: 0 4px; white-space: nowrap; }
 }
-/* Ba nút luôn cùng một hàng, kể cả khi câu nhắc dài. */
+@media (max-width: 359px) {
+  :deep(.bar .actions .btn) { font-size: 14px; }
+}
+/* Điện thoại thấp: thu gọn ghế, thanh nút và bài để giữa bàn đủ chỗ cho bài vừa đánh. */
+@media (max-width: 599px) and (max-height: 740px) {
+  :deep(.table.few) { padding-block: calc(12px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-bottom)); }
+  /* Trạng thái hiện thay dòng điểm, khung không đổi cỡ. */
+  :deep(.few .seat) { --avatar: 28px; --mini: 26px; --line: 0px; }
+  :deep(.few .seat:not(.quiet) .score) { display: none; }
+  :deep(.table .bar) { row-gap: 4px; margin-bottom: 20px; }
+  :deep(.bar .me) { --avatar: 30px; }
+  :deep(.bar .actions .btn) { min-height: 44px; }
+  :deep(.mine .hand) { --cw: min(15vw, 8.4dvh); }
+  .played { gap: 4px; }
+  .pile { --cw: 40px; }
+  .chop { font-size: 16px; }
+}
+/* Các nút luôn cùng một hàng, kể cả khi câu nhắc dài. */
 @media (min-width: 600px) {
   :deep(.bar) { width: min(100%, 1120px); }
   :deep(.actions) { flex-wrap: nowrap; }
   :deep(.actions .btn) { white-space: nowrap; }
 }
+/* Bốn nút chiếm nhiều chỗ: tên mình giữ đủ, câu nhắc lấy phần còn lại và xuống dòng khi cần. */
+@media (min-width: 600px) and (max-width: 1199px) {
+  :deep(.table .bar) { grid-template-columns: auto minmax(0, 1fr) auto; }
+  :deep(.actions .btn) { padding: 0 14px; }
+}
 @media (min-width: 600px) and (max-height: 500px) {
-  :deep(.actions .btn) { padding: 0 13px; }
+  :deep(.actions .btn) { padding: 0 11px; }
   :deep(.bar) { margin-bottom: 20px; }
   .played { grid-auto-flow: column; align-items: center; gap: 14px; }
   .pile { --cw: 42px; }

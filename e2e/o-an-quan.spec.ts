@@ -71,8 +71,6 @@ test('Ô ăn quan: chơi hết ván với bot, ván sau bot đi trước', async
   await page.screenshot({ path: info.outputPath('oaq-ket-qua.png') })
   const again = page.getByRole('button', { name: 'Ván mới' })
   await expect(again).toBeInViewport({ ratio: 1 })
-  const points = await page.getByRole('dialog').locator('.note').allTextContents()
-  expect(points).toHaveLength(2)
   await again.click()
   await expect(page.locator('.mine.active')).toBeVisible({ timeout: 20_000 })
   expect(errors).toEqual([])

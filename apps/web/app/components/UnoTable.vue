@@ -55,12 +55,12 @@ const canCatch = computed(() => game.value.forgot !== null && game.value.forgot 
 
 const hint = computed(() => {
   const { penalty, drawn, turn } = game.value
-  if (game.value.forgot === game.value.you) return 'Bạn quên hô UNO! Bấm UNO trước khi bị bắt'
+  if (game.value.forgot === game.value.you) return 'Quên hô UNO! Bấm UNO mau'
   if (!myTurn.value) return turn === null ? '' : `Chờ ${nameOf(turn)}`
   if (choosingColor.value) return 'Chọn màu tiếp theo'
   if (drawn !== null) return 'Lá vừa bốc đánh được'
   if (penalty) return game.value.hand.some(playable) ? `Chồng thêm hoặc bốc ${penalty.count} lá` : `Bạn phải bốc ${penalty.count} lá`
-  if (!game.value.hand.some(playable)) return 'Tới lượt bạn. Không có lá hợp, bốc nhé'
+  if (!game.value.hand.some(playable)) return 'Không có lá hợp, bốc nhé'
   return 'Tới lượt bạn'
 })
 const lastText = computed(() => {
@@ -122,6 +122,7 @@ watch(
   },
 )
 const showResult = useDelayedResult(() => game.value.result !== null, 1200)
+const champions = computed(() => (game.value.result ? [game.value.result.winner] : []))
 const deal = () => dealIn(root.value?.querySelectorAll('.hand li'))
 watch(() => props.room.round, () => nextTick(deal))
 onMounted(deal)
@@ -141,6 +142,7 @@ const rows = computed(() => {
       :room="room" :you="game.you" :active="game.turn === null ? [] : [game.turn]" :hint="hint"
       :notes="game.cardCounts.map((n) => (n === 1 ? 'UNO!' : undefined))"
       :class="`felt${game.color}`"
+      :champions="champions"
       @back="emit('back')"
     >
       <template #seat="{ seat }"><CardCount :count="game.cardCounts[seat]!" /></template>
@@ -185,7 +187,7 @@ const rows = computed(() => {
     </TableFrame>
 
     <ResultPanel
-      v-if="game.result && showResult" :room="room" :you="game.you" :rows="rows"
+      v-if="game.result && showResult" :room="room" :you="game.you" :rows="rows" :champions="champions"
       :title="game.result.winner === game.you ? 'Bạn thắng' : `${nameOf(game.result.winner)} thắng`"
       @start="emit('start')" @lobby="emit('lobby')"
     >
@@ -222,6 +224,10 @@ p { font-weight: 600; text-align: center; }
 .catch:hover:not(:disabled) { background: #ee4460; }
 .off { filter: brightness(0.62) saturate(0.7); }
 @media (max-width: 599px) {
+  /* Từ ba nút, như lúc chọn màu, thì cần cả hàng: tạm cất tên mình để không che nút. */
+  :deep(.table .bar:has(.btn:nth-child(3)) .me) { display: none; }
+  :deep(.table .bar:has(.btn:nth-child(3)) .actions) { grid-column: 1 / -1; flex-wrap: nowrap; gap: 6px; }
+  :deep(.table .actions:has(.btn:nth-child(3)) .btn) { flex: 1 1 auto; padding: 0 6px; white-space: nowrap; }
   /* Hai bên có người ngồi: tên màu xuống dưới lá bài. */
   :deep(.crowd) .middle { grid-template-columns: 1fr auto 1fr; gap: 8px; }
   :deep(.crowd) .color { grid-column: 1 / -1; justify-self: center; }
@@ -229,6 +235,12 @@ p { font-weight: 600; text-align: center; }
 @media (max-width: 599px) and (max-height: 740px) {
   .middle { --cw: 48px; }
   .catch { min-height: 40px; }
+}
+@media (min-width: 600px) {
+  /* Câu nhắc dài thì câu nhắc xuống dòng, các nút vẫn cùng một hàng. */
+  :deep(.table .actions) { flex-wrap: nowrap; }
+  :deep(.table .actions .btn) { white-space: nowrap; }
+  :deep(.table .actions:has(.btn:nth-child(3)) .btn) { padding: 0 14px; }
 }
 @media (min-width: 600px) and (max-height: 500px) {
   .middle { --cw: 48px; }

@@ -10,8 +10,6 @@ export interface SetupContext {
   players: number
   /** Ghế giữ vai trò đặc biệt từ ván trước (người đi trước, nhà cái, nút dealer); null ở ván đầu. */
   lead?: number | null
-  /** Số ván liên tiếp `lead` đã giữ vai trò đó. */
-  streak?: number
   /** Chip của từng ghế trước ván. Game không dùng chip thì bỏ qua. */
   bank?: number[]
   /** Luật tùy chọn của phòng. */
@@ -21,7 +19,6 @@ export interface SetupContext {
 /** Vai trò chuyển sang ván sau. */
 export interface Carry {
   lead: number
-  streak: number
 }
 
 /**
@@ -47,4 +44,12 @@ export interface Game<State, Move, View> {
   carry(state: State): Carry
   /** Thời gian client cần để chiếu nước vừa đi (ms). Đồng hồ lượt kế và bot chờ chừng này rồi mới tính. */
   pauseMs?(state: State): number
+  /**
+   * Game tự chạy theo nhịp (lô tô kêu số): sau chừng này ms thì server gọi `tick`. Null là đứng yên.
+   * `'turn'` là đúng một lượt theo cài đặt của phòng: cả bàn chung một đồng hồ, đi thêm không được tính giờ lại.
+   */
+  tickMs?(state: State): number | 'turn' | null
+  tick?(state: State, random: RandomInt): State
+  /** Hết ván thì sau chừng này ms phòng tự mở ván mới. Bỏ trống là theo giờ chung của phòng. */
+  readonly nextMs?: number
 }

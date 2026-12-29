@@ -1,154 +1,155 @@
 <script setup lang="ts">
-import {
-  BET_MAX, BET_MIN, DEALER_ROUNDS, cardLabel, evaluateBaiCao,
-  type BaiCaoMove, type BaiCaoView, type Card,
-} from '@game/core'
+import { ANTE, cardLabel, evaluateBaiCao, type BaiCaoMove, type BaiCaoView, type Card } from '@game/core'
 import type { RoomView } from '@game/shared'
 
 const props = defineProps<{ room: RoomView; view: BaiCaoView }>()
 const emit = defineEmits<{ move: [move: BaiCaoMove]; back: []; start: []; lobby: [] }>()
 
-const game = computed(() => props.view)
-const nameOf = (seat: number) => (seat === game.value.you ? 'Bạn' : props.room.table!.seats[seat]!.name)
-const isDealer = computed(() => game.value.dealer === game.value.you)
-const betting = computed(() => game.value.phase === 'bet' && !isDealer.value && game.value.bets[game.value.you] === null)
-const amounts = computed(() => [BET_MIN, 20, 50, BET_MAX].filter((amount) => amount <= game.value.bank[game.value.you]!))
-const opened = computed(() => game.value.shown[game.value.you] !== null)
-const canOpen = computed(() => game.value.phase === 'open' && !opened.value)
+/** Liêng dùng chung bàn này, chỉ khác cách gọi. */
+const WORDS = {
+  baicao: { faces: 'Ba tây', point: 'nút', zero: 'Bù', check: 'Nhường', pot: 'Hũ', share: 'Hũ', ante: `góc ${ANTE} mỗi người`, ask: 'Tố hay nhường?' },
+  lieng: { faces: 'Ảnh', point: 'điểm', zero: '0 điểm', check: 'Xem', pot: 'Tiền giữa bàn:', share: 'Phần', ante: `mỗi người góp ${ANTE}`, ask: 'Tố hay xem?' },
+}
+const words = computed(() => WORDS[props.room.table!.game === 'lieng' ? 'lieng' : 'baicao'])
 
-const active = computed(() => {
-  const { phase, bets, dealer, shown } = game.value
-  if (phase === 'over') return []
-  return phase === 'bet'
-    ? bets.flatMap((bet, seat) => (bet === null && seat !== dealer ? [seat] : []))
-    : shown.flatMap((cards, seat) => (cards === null ? [seat] : []))
-})
+const game = computed(() => props.view)
+const { nameOf, myTurn, isAllIn, room, change } = useBetting(props)
 
 function describe(cards: Card[]): string {
-  const { faces, points } = evaluateBaiCao(cards)
-  return faces ? 'Ba tây' : points === 0 ? 'Bù' : `${points} nút`
+  const { rank, points } = evaluateBaiCao(cards)
+  return { triple: 'Sáp', straight: 'Liêng', faces: words.value.faces, points: points === 0 ? words.value.zero : `${points} ${words.value.point}` }[rank]
 }
 
 /** Những lá mình đã lật xem. Chỉ có trên máy mình, cả bàn chưa thấy. */
 const peeked = ref<number[]>([])
 watch(() => props.room.round, () => (peeked.value = []))
-const faceUp = (i: number) => opened.value || peeked.value.includes(i)
-const mine = computed(() => {
-  const { hand } = game.value
-  return hand.length > 0 && hand.every((_, i) => faceUp(i)) ? describe(hand) : ''
-})
+const faceUp = (i: number) => game.value.result !== null || peeked.value.includes(i)
+const allUp = computed(() => game.value.hand.every((_, i) => faceUp(i)))
+const mine = computed(() => (allUp.value ? describe(game.value.hand) : ''))
 const peek = (i: number) => {
   if (!faceUp(i)) peeked.value.push(i)
 }
-const open = () => emit('move', { type: 'open' })
+const peekAll = () => game.value.hand.forEach((_, i) => peek(i))
 watch(mine, (now) => {
-  if (now === 'Ba tây' || now === '9 nút') stamp(`${now}!`)
+  if (['Sáp', 'Liêng', words.value.faces, `9 ${words.value.point}`].includes(now) && !game.value.folded[game.value.you]) stamp(`${now}!`)
 })
 
 const hint = computed(() => {
-  const { phase } = game.value
-  if (phase === 'bet') return betting.value ? 'Đặt cược' : isDealer.value ? 'Bạn làm cái, chờ nhà con đặt' : 'Chờ mọi người đặt cược'
-  if (canOpen.value) return mine.value ? 'Ngửa bài cho cả bàn xem' : 'Chạm từng lá để nặn bài'
-  return phase === 'open' ? 'Chờ mọi người ngửa bài' : ''
+  const { you, turn, folded, toCall } = game.value
+  if (turn === null) return ''
+  if (folded[you]) return 'Bạn đã úp bài'
+  if (myTurn.value) return toCall > 0 ? `Theo ${toCall}, tố thêm hay úp?` : words.value.ask
+  return isAllIn(you) ? 'Bạn đã tất tay' : `Chờ ${nameOf(turn)}`
 })
-const notes = computed(() =>
-  props.room.table!.seats.map((_, seat) => {
-    const { shown, phase, bets } = game.value
-    if (shown[seat]) return describe(shown[seat]!)
-    return phase === 'bet' && bets[seat] !== null ? 'Đã đặt' : undefined
-  }),
-)
+const notes = computed(() => {
+  const { result } = game.value
+  const now = betNotes(game.value, { fold: 'Úp', check: words.value.check })
+  return now.map((note, seat) => (result?.shown[seat] ? describe(result.shown[seat]!) : note))
+})
 
 function onKey(event: KeyboardEvent) {
   if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return
-  if (event.key.toLowerCase() === 'n' && canOpen.value) open()
+  if (event.key.toLowerCase() === 'n') peekAll()
 }
 onMounted(() => addEventListener('keydown', onKey))
 onBeforeUnmount(() => removeEventListener('keydown', onKey))
 
 const root = useTemplateRef('root')
-watch(
-  () => game.value.hand.length,
-  async (now) => {
-    await nextTick()
-    if (now > 0) dealIn(root.value?.querySelectorAll('.own .lift'))
-  },
-)
+const deal = () => dealIn(root.value?.querySelectorAll('.own .lift'))
+watch(() => props.room.round, () => nextTick(deal))
+onMounted(deal)
 
 // --- Kết quả ---
-const showResult = useDelayedResult(() => game.value.result !== null, 1400)
-const myScore = computed(() => game.value.result?.scores[game.value.you] ?? 0)
-const title = computed(() => (myScore.value > 0 ? 'Bạn thắng' : myScore.value < 0 ? 'Bạn thua' : 'Hòa'))
+const showResult = useDelayedResult(() => game.value.result !== null, 2400)
+/** Người ăn phần chính; chia đều mà không ai lời thì không có ai về nhất. */
+const champions = computed(() => (game.value.result?.pots[0]?.winners ?? []).filter((seat) => change(seat) > 0))
+const title = computed(() => {
+  const { result, you } = game.value
+  if (result?.pots.some((pot) => pot.winners.includes(you))) return change(you) > 0 ? 'Bạn thắng' : 'Hòa'
+  return `${nameOf(result?.pots[0]?.winners[0] ?? 0)} thắng`
+})
+/** Chỉ kể từng hũ khi có người tất tay làm hũ bị tách. */
+const potLines = computed(() => {
+  const pots = game.value.result?.pots ?? []
+  return pots.length < 2 ? [] : pots.map((pot, i) => `${words.value.share} ${i === 0 ? 'chính' : `phụ ${i}`} ${pot.amount}: ${pot.winners.map(nameOf).join(', ')}`)
+})
 const rows = computed(() => {
-  const { result, dealer, bets } = game.value
+  const { result, stacks, folded } = game.value
   if (!result) return []
-  return result.hands.map((_, i) => {
-    const seat = (dealer + i) % result.hands.length
-    return {
+  return stacks
+    .map((_, seat) => ({
       seat,
-      score: result.scores[seat]!,
-      note: `${seat === dealer ? 'Nhà cái' : `Cược ${bets[seat]}`} · ${describe(result.hands[seat]!)}`,
-    }
-  })
+      score: change(seat),
+      note: result.shown[seat] ? describe(result.shown[seat]!) : folded[seat] ? 'Úp bài' : 'Không ai theo',
+    }))
+    .sort((a, b) => b.score - a.score)
 })
 </script>
 
 <template>
   <div ref="root">
-    <TableFrame :room="room" :you="game.you" :active="active" :hint="hint" :notes="notes" :bets="game.bets" @back="emit('back')">
-      <template #seat="{ seat }"><MiniCards :count="3" :faces="game.shown[seat]" /></template>
+    <TableFrame
+      :room="room" :you="game.you" :active="game.turn === null ? [] : [game.turn]" :hint="hint"
+      :notes="notes" :dim="game.folded" :bets="game.bets" :gains="game.stacks.map((_, seat) => change(seat))"
+      :champions="champions"
+      @back="emit('back')"
+    >
+      <template #seat="{ seat }">
+        <MiniCards v-if="!game.folded[seat]" :count="3" :faces="game.result?.shown[seat]" />
+      </template>
       <template #bet="{ seat }">
-        <span v-if="seat === game.dealer" class="dealer">Nhà cái</span>
-        <span v-else>{{ game.bets[seat] === null ? 'chưa cược' : `cược ${game.bets[seat]}` }}</span>
+        <span :class="{ 'has-bet': !game.result && !game.folded[seat] && !isAllIn(seat) }">cược {{ game.bets[seat] }}</span>
       </template>
 
       <template #center>
-        <p>Nhà cái: {{ nameOf(game.dealer) }} (ván {{ game.streak }}/{{ DEALER_ROUNDS }})</p>
-        <p v-if="!isDealer && game.bets[game.you] !== null">Bạn cược {{ game.bets[game.you] }} {{ unitOf(room) }}</p>
+        <p :key="game.pot" class="pot">{{ words.pot }} {{ game.pot }}</p>
+        <p class="ante">{{ words.ante }}</p>
       </template>
 
       <template #actions>
-        <template v-if="betting">
-          <button v-for="amount in amounts" :key="amount" class="chip" :data-value="amount" :aria-label="`Cược ${amount}`" @click="emit('move', { type: 'bet', amount })">
-            {{ amount }}
-          </button>
-        </template>
-        <button v-else-if="game.phase === 'open'" class="btn" :disabled="!canOpen" aria-keyshortcuts="N" @click="open">Ngửa bài <kbd>N</kbd></button>
+        <BetActions :view="game" :names="{ fold: 'Úp', check: words.check }" :step="ANTE" @move="emit('move', $event)" />
       </template>
 
       <template #hand>
-        <div class="own">
+        <div class="own" :class="{ out: game.folded[game.you] }">
           <div class="cards">
-            <template v-if="game.hand.length">
-              <button
-                v-for="(card, i) in game.hand" :key="card" class="lift" :disabled="faceUp(i)"
-                :aria-label="faceUp(i) ? cardLabel(card) : `Lật lá ${i + 1}`" @click="peek(i)"
-              >
-                <PlayingCard v-if="faceUp(i)" class="flip" :card="card" />
-                <CardBack v-else />
-              </button>
-            </template>
-            <template v-else><CardBack v-for="i in 3" :key="i" /></template>
+            <button
+              v-for="(card, i) in game.hand" :key="card" class="lift" :disabled="faceUp(i)"
+              :aria-label="faceUp(i) ? cardLabel(card) : `Lật lá ${i + 1}`" @click="peek(i)"
+            >
+              <PlayingCard v-if="faceUp(i)" class="flip" :card="card" />
+              <CardBack v-else />
+            </button>
           </div>
-          <strong aria-live="polite">{{ mine }}</strong>
+          <p class="info" aria-live="polite">
+            <strong v-if="mine">{{ mine }}</strong>
+            <button v-else class="all" aria-keyshortcuts="N" @click="peekAll">Lật cả ba lá <kbd>N</kbd></button>
+            <span>Bạn cược {{ game.bets[game.you] }}</span>
+          </p>
         </div>
       </template>
     </TableFrame>
 
     <ResultPanel
-      v-if="game.result && showResult" :room="room" :you="game.you" :title="title" :rows="rows"
+      v-if="game.result && showResult" :room="props.room" :you="game.you" :title="title" :rows="rows" :champions="champions"
       @start="emit('start')" @lobby="emit('lobby')"
     >
-      <template #cards="{ seat }"><PlayingCard v-for="card in game.result.hands[seat]" :key="card" :card="card" /></template>
+      <p v-for="line in potLines" :key="line" class="line">{{ line }}</p>
+      <template #cards="{ seat }"><PlayingCard v-for="card in game.result.shown[seat] ?? []" :key="card" :card="card" /></template>
     </ResultPanel>
   </div>
 </template>
 
 <style scoped>
-p { font-weight: 600; text-align: center; }
-.dealer { justify-self: center; padding: 0 8px; border-radius: 6px; background: var(--gold); color: var(--ink); font-weight: 800; }
+.pot { font-size: 24px; font-weight: 800; animation: bump 0.35s ease-out; }
+@keyframes bump { 40% { transform: scale(1.18); } }
+.ante { font-size: 14px; }
+.line { margin-top: 6px; font-size: 15px; font-weight: 600; }
 .own { --cw: clamp(66px, 19vw, 92px); display: grid; justify-items: center; align-content: start; gap: 8px; }
-.own strong { min-height: 28px; font-size: 20px; line-height: 28px; }
+.own.out .cards { opacity: 0.45; }
+.info { display: flex; align-items: center; gap: 14px; min-height: 32px; font-weight: 600; }
+.info strong { font-size: 20px; }
+.all { min-height: 32px; padding: 0 12px; border: 0; border-radius: 99px; background: rgb(255 255 255 / 16%); color: #fff; font-weight: 600; }
 .cards { display: flex; gap: 8px; }
 .lift { padding: 0; border: 0; border-radius: calc(var(--cw) * 0.12); background: none; transition: transform 0.15s; }
 .lift:disabled { cursor: default; }
@@ -157,8 +158,17 @@ p { font-weight: 600; text-align: center; }
 @media (hover: hover) {
   .lift:hover:not(:disabled) { transform: translateY(-6px); }
 }
+@media (max-width: 599px) {
+  /* Dưới bài còn một dòng chữ, bảng tố phải nằm trên cả hai. */
+  :deep(.table) { --own-extra: 40px; }
+  /* Bàn đông: giữa bàn hẹp, dòng này vẫn phải vừa một hàng. */
+  :deep(.crowd .pot) { font-size: 17px; white-space: nowrap; }
+}
 @media (min-width: 600px) and (max-height: 500px) {
-  .own { --cw: 60px; display: flex; justify-content: center; align-items: center; gap: 16px; }
-  .own strong { min-width: 70px; }
+  /* Chữ nằm bên trái bài, bên phải để dành cho bảng tố. */
+  .own { --cw: 56px; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; }
+  .cards { grid-area: 1 / 2; }
+  .info { grid-area: 1 / 1; justify-self: end; flex-direction: column; align-items: end; gap: 4px; }
+  .pot { font-size: 20px; }
 }
 </style>

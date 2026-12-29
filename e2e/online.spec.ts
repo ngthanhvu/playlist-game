@@ -32,7 +32,7 @@ test('4 máy chơi trọn ván, tải lại trang vẫn đúng ghế', async ({ 
 
   await Promise.all(pages.map((page) => playTienLen(page)))
   for (const guest of guests) {
-    await expect(guest.getByText('Chờ chủ phòng bắt đầu ván mới')).toBeVisible()
+    await expect(guest.getByText('Ván mới sau')).toBeVisible()
     await expect(guest.getByRole('button', { name: 'Chia ván mới' })).toHaveCount(0)
   }
   await dealAgain(host)
@@ -51,6 +51,7 @@ test('phòng có mật khẩu, vào từ sảnh', async ({ browser }, info) => {
   const guest = await (await browser.newContext({ viewport: { width: 375, height: 667 } })).newPage()
   await guest.goto('/')
   await guest.getByLabel('Tên của bạn').fill('An')
+  await guest.getByRole('tab', { name: 'Tìm phòng' }).click()
   await guest.getByRole('button', { name: /Chủ kín/ }).click()
   await expect(guest.getByRole('heading', { name: 'có mật khẩu' })).toBeVisible()
   await guest.getByLabel('Mật khẩu').fill('sai')

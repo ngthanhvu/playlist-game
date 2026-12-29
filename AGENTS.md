@@ -54,6 +54,7 @@ pnpm monorepo, TypeScript ESM. Phụ thuộc một chiều: `game-core` ← `bot
 
 - `TableRoom` không chứa luật của game nào. Ngoại lệ hiện có là trận và bảng xếp hạng của Tiến lên.
 - Ghế gắn với `key` hoặc tài khoản, nên tải lại trang hay đổi máy vẫn đúng ghế. Rớt mạng thì bot đánh thay, ván không bao giờ treo.
+- Hết ván thì phòng tự mở ván mới (`NEXT_ROUND_MS`). Bàn ăn xu tự chạy thì người bỏ máy phải ngồi ngoài, không để mất xu dần.
 - Ván nằm trong bộ nhớ, mất khi server khởi động lại. Ví thì không.
 - Mã lỗi vào phòng trong khoảng 520–530 bị đổi thành 400, vì Cloudflare thay mất nội dung lỗi (`app.ts`).
 

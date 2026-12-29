@@ -5,11 +5,19 @@ export async function createRoom(page: Page, name = 'Vũ') {
   await page.goto('/')
   await page.getByLabel('Tên của bạn').fill(name)
   await page.getByRole('button', { name: 'Tạo phòng' }).click()
-  await expect(page.getByLabel('Link mời')).toBeVisible()
+  // Lần đầu bản dev phải biên dịch trang phòng nên có thể lâu.
+  await expect(page.getByLabel('Link mời')).toBeVisible({ timeout: 15_000 })
   return page.getByLabel('Link mời').inputValue()
 }
 
+/** Phòng chờ trên điện thoại dọc chia hai thẻ: 0 là người chơi, 1 là trò chơi. Màn rộng thì không có thẻ. */
+export async function roomTab(page: Page, index: 0 | 1) {
+  const tab = page.getByRole('tab').nth(index)
+  if (await tab.isVisible()) await tab.click()
+}
+
 export async function addBots(page: Page, count: number) {
+  await roomTab(page, 0)
   for (let i = 0; i < count; i++) {
     const before = await page.locator('.remove').count()
     await page.getByRole('button', { name: 'Thêm bot' }).click()
@@ -28,6 +36,9 @@ export async function dealAgain(page: Page) {
   await expect(dialog).toBeHidden()
 }
 
+/** Mở bảng đủ bài và ghi chú từng người từ thẻ kết quả gọn. */
+export const openDetails = (page: Page) => page.getByRole('dialog').getByRole('button', { name: 'Chi tiết' }).click()
+
 export const start = (page: Page) => page.getByRole('button', { name: 'Bắt đầu' }).click()
 
 /** Các phần quan trọng bị tràn ra ngoài màn hình, hoặc phần giữa bàn đè lên ghế và nút. */
@@ -36,17 +47,17 @@ export const outside = (page: Page) =>
     const name = (el: Element) => `${el.tagName}.${el.className} ${el.getAttribute('aria-label') ?? el.textContent?.trim().slice(0, 30)}`
     const all = (selector: string) =>
       [...document.querySelectorAll(selector)].map((el) => ({ el, r: el.getBoundingClientRect() })).filter(({ r }) => r.width > 0)
-    const spilled = all('.hand button, .actions button, .mine input, .mine .card, .seat, .center *, .corner a')
+    const spilled = all('.hand button, .number, .actions button, .mine input, .mine .card, .seat, .center *, .corner > *')
       .filter(({ r }) => r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1)
       .map(({ el }) => `tràn: ${name(el)}`)
-    const blocks = all('.seat, .hint > *, .actions .btn, .corner a')
+    const blocks = all('.seat, .hint > *, .actions .btn, .corner a, .corner button')
     const covered = all('.center p, .center .card, .center .slot').flatMap(({ el, r }) =>
       blocks
         .filter(({ r: b }) => r.left < b.right - 1 && b.left < r.right - 1 && r.top < b.bottom - 1 && b.top < r.bottom - 1)
         .map((block) => `đè: ${name(el)} lên ${name(block.el)}`),
     )
     // Khung và bài của các ghế không được chồng lên nhau, lên nút hay lên lời nhắc.
-    const parts = [...all('.seat .box'), ...all('.seat .back'), ...all('.bar .btn, .hint > *, .corner a, .corner span')]
+    const parts = [...all('.seat .box'), ...all('.seat .back'), ...all('.bar .btn, .hint > *, .corner > *')]
     const stacked = parts.flatMap(({ el, r }, i) =>
       parts.slice(i + 1)
         .filter(({ el: other, r: b }) => el.closest('.seat, .mine, .corner') !== other.closest('.seat, .mine, .corner') &&
@@ -63,7 +74,21 @@ export const outside = (page: Page) =>
     return [...spilled, ...covered, ...stacked, ...loose.map(({ el }) => `lòi khỏi ghế hoặc đè khung: ${name(el)}`)]
   })
 
-const toCard = (label: string): Card =>
+/** Khoảng trống nhỏ nhất giữa hai ghế bất kỳ, tính cả khung và bài. */
+export const seatGap = (page: Page) =>
+  page.evaluate(() => {
+    const seats = [...document.querySelectorAll('.seat')].map((seat) => {
+      const parts = [...seat.querySelectorAll('.box, .back')].map((el) => el.getBoundingClientRect())
+      return {
+        left: Math.min(...parts.map((r) => r.left)), right: Math.max(...parts.map((r) => r.right)),
+        top: Math.min(...parts.map((r) => r.top)), bottom: Math.max(...parts.map((r) => r.bottom)),
+      }
+    })
+    return Math.min(...seats.flatMap((a, i) => seats.slice(i + 1).map((b) =>
+      Math.hypot(Math.max(0, a.left - b.right, b.left - a.right), Math.max(0, a.top - b.bottom, b.top - a.bottom)))))
+  })
+
+export const toCard = (label: string): Card =>
   RANKS.indexOf(label.slice(0, -1) as (typeof RANKS)[number]) * 4 +
   SUITS.indexOf(label.slice(-1) as (typeof SUITS)[number])
 
@@ -116,6 +141,7 @@ export async function playTienLen(page: Page, onFirstPlay?: () => Promise<unknow
 }
 
 export const pickGame = async (page: Page, name: string) => {
+  await roomTab(page, 1)
   await page.getByRole('radio', { name: new RegExp(`^${name}`) }).check({ force: true })
   await expect(page.getByRole('radio', { name: new RegExp(`^${name}`) })).toBeChecked()
 }

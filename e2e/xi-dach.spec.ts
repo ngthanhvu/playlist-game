@@ -1,16 +1,22 @@
 import { expect, test } from '@playwright/test'
 import { actLastButton, addBots, createRoom, outside, pickGame, playRound, start } from './helpers'
 
-test('Xì dách: 6 ván với bot, đổi cái, chip cộng dồn', async ({ page }, info) => {
+test('Xì dách: đổi cái mỗi ván, đặt cược, xét bài, chip cộng dồn', async ({ page }, info) => {
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
   await createRoom(page)
   await pickGame(page, 'Xì dách')
-  await addBots(page, 3)
+  // Hai người thì nhà cái đổi qua lại, nên bốn ván là chắc chắn được cả hai vai.
+  await addBots(page, 1)
   await start(page)
-  // Ván 1–5 mình làm cái, ván 6 tới lượt người khác và mình được đặt cược.
-  for (let round = 1; round <= 6; round++) {
-    if (round === 6) {
+  const dealers: string[] = []
+  for (let round = 1; round <= 4; round++) {
+    const line = page.getByText(/^Nhà cái: /)
+    await expect(line).toBeVisible()
+    const dealer = await line.innerText()
+    expect(dealer).not.toBe(dealers.at(-1))
+    dealers.push(dealer)
+    if (dealer !== 'Nhà cái: Bạn') {
       await expect(page.getByRole('button', { name: 'Cược 50' })).toBeVisible()
       await page.waitForTimeout(500)
       await page.screenshot({ path: info.outputPath('xd-cuoc.png') })
@@ -18,21 +24,21 @@ test('Xì dách: 6 ván với bot, đổi cái, chip cộng dồn', async ({ pag
       await page.getByRole('button', { name: 'Cược 50' }).click()
       await expect(page.getByText('Bạn cược 50 chip')).toBeVisible()
     }
-    let shot = round === 1
     await playRound(page, async () => {
-      if (shot) {
-        await page.waitForTimeout(400)
-        await page.screenshot({ path: info.outputPath('xd-choi.png') })
-        shot = false
-      }
-      await actLastButton(page)
+      const check = page.getByRole('button', { name: /^Xét bài/ })
+      if (!(await check.isVisible())) return actLastButton(page)
+      await page.waitForTimeout(400)
+      await page.screenshot({ path: info.outputPath('xd-xet.png') })
+      expect(await outside(page)).toEqual([])
+      await check.click()
     })
-    if (round < 6) {
+    if (round < 4) {
       await page.getByRole('button', { name: 'Chia ván mới' }).click()
       // Chờ bảng của ván cũ đóng, không thì tưởng nhầm ván mới đã xong.
       await expect(page.getByRole('dialog')).toBeHidden()
     }
   }
+  expect(new Set(dealers).size).toBe(2)
   await page.screenshot({ path: info.outputPath('xd-ket-qua.png') })
   await expect(page.getByRole('button', { name: 'Chia ván mới' })).toBeInViewport({ ratio: 1 })
   expect(errors).toEqual([])

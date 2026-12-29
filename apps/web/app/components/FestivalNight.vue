@@ -44,7 +44,7 @@ const FLAG = ['#dd2f4a', '#ffc53d', '#2467c9', '#fffaf0', '#168a63']
 .string path { vector-effect: non-scaling-stroke; }
 .lantern { position: absolute; top: calc(var(--y) * 0.92vh); width: clamp(28px, 4.4vw, 58px); margin-left: calc(clamp(28px, 4.4vw, 58px) / -2); transform-origin: 50% 0; animation: sway 4.600s ease-in-out infinite alternate; filter: drop-shadow(0 0 16px var(--c)); }
 .lantern svg { display: block; }
-.village { position: absolute; bottom: 0; left: 0; width: 100%; height: clamp(180px, 40vh, 420px); }
+.village { position: absolute; bottom: 0; left: 0; width: 100%; height: max(clamp(180px, 40vh, 420px), 26.7vw); }
 .flag { transform-origin: 0 90px; animation: wave 3s ease-in-out infinite alternate; }
 @keyframes sway { from { transform: rotate(-6deg); } to { transform: rotate(6deg); } }
 @keyframes wave { from { transform: skewY(-4deg) scaleX(0.96); } to { transform: skewY(5deg); } }

@@ -114,6 +114,10 @@ const eaten = (seat: number) => {
 
 // --- Kết quả ---
 const showResult = useDelayedResult(() => game.value.result !== null && !animating.value, 1200)
+const champions = computed(() => {
+  const winner = animating.value ? null : (game.value.result?.winner ?? null)
+  return winner === null ? [] : [winner]
+})
 const title = computed(() => {
   const winner = game.value.result?.winner ?? null
   return winner === null ? 'Hòa' : winner === game.value.you ? 'Bạn thắng' : 'Bạn thua'
@@ -127,7 +131,7 @@ const rows = computed(() =>
 
 <template>
   <div ref="root">
-    <TableFrame class="oaq" :room="room" :you="game.you" :active="active" :hint="hint" @back="emit('back')">
+    <TableFrame class="oaq" :room="room" :you="game.you" :active="active" :hint="hint" :champions="champions" @back="emit('back')">
       <template #bet="{ seat }"><span>{{ eaten(seat) }}</span></template>
 
       <template #center>
@@ -158,7 +162,7 @@ const rows = computed(() =>
     </TableFrame>
 
     <ResultPanel
-      v-if="game.result && showResult" :room="room" :you="game.you" :title="title" :rows="rows" again="Ván mới"
+      v-if="game.result && showResult" :room="room" :you="game.you" :title="title" :rows="rows" :champions="champions" again="Ván mới"
       @start="emit('start')" @lobby="emit('lobby')"
     />
   </div>

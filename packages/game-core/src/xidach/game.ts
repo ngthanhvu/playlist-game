@@ -1,5 +1,5 @@
 import { RANKS, rankOf, shuffledDeck, type Card } from '../cards'
-import { IllegalMoveError, type Game } from '../game'
+import { IllegalMoveError, type Game, type RandomInt } from '../game'
 
 /** Từ yếu tới mạnh. */
 export const XIDACH_RANKS = ['bust', 'points', 'five', 'blackjack', 'aces'] as const
@@ -16,8 +16,11 @@ export const BET_MIN = 10
 export const BET_MAX = 100
 /** Cược phải là bội số của mức này. */
 export const BET_STEP = 10
-/** Đổi nhà cái sau chừng này ván. */
-export const DEALER_ROUNDS = 5
+/** Bốc nhà cái ngẫu nhiên mỗi ván, không ai làm cái hai ván liền. */
+export function pickDealer(players: number, last: number | null, random: RandomInt): number {
+  if (last === null || last >= players) return random(players)
+  return (last + 1 + random(players - 1)) % players
+}
 /** Đủ tuổi để dằn. */
 export const STAND_MIN = { player: 16, dealer: 15 } as const
 
@@ -57,7 +60,13 @@ export function canStandXiDach(hand: readonly Card[], dealer: boolean): boolean 
 export const canDrawXiDach = (hand: readonly Card[]): boolean =>
   hand.length < MAX_HAND && evaluateXiDach(hand).rank === 'points' && evaluateXiDach(hand).total < 21
 
-export type XiDachMove = { type: 'bet'; amount: number } | { type: 'draw' } | { type: 'stand' }
+export type XiDachMove =
+  | { type: 'bet'; amount: number }
+  | { type: 'draw' }
+  /** Nhà con dằn; nhà cái thì xét hết những người còn lại. */
+  | { type: 'stand' }
+  /** Nhà cái đủ tuổi xét riêng một nhà con, rồi vẫn được rút tiếp. */
+  | { type: 'check'; seat: number }
 
 export interface XiDachState {
   /** Xì bàng ăn ba; xì dách và ngũ linh ăn đôi. */
@@ -66,13 +75,13 @@ export interface XiDachState {
   hands: Card[][]
   bank: number[]
   dealer: number
-  /** Số ván liên tiếp người này đã làm cái, tính cả ván này. */
-  streak: number
   /** Null khi chưa đặt; nhà cái luôn null. */
   bets: (number | null)[]
   phase: 'bet' | 'play' | 'over'
   turn: number
   stood: boolean[]
+  /** Lời lỗ của nhà con đã xét xong, không đổi nữa dù nhà cái rút tiếp. */
+  settled: (number | null)[]
 }
 
 export interface XiDachView {
@@ -83,12 +92,12 @@ export interface XiDachView {
   bank: number[]
   bonus: boolean
   dealer: number
-  streak: number
   bets: (number | null)[]
   phase: XiDachState['phase']
   turn: number | null
   stood: boolean[]
-  /** Bài đã lật cho cả bàn xem: xì bàng, xì dách của nhà con. */
+  settled: (number | null)[]
+  /** Bài đã lật cho cả bàn xem: của nhà con có xì bàng, xì dách hoặc đã bị xét. */
   shown: (Card[] | null)[]
   result: { hands: Card[][]; scores: number[] } | null
 }
@@ -96,21 +105,29 @@ export interface XiDachView {
 const payout = (state: XiDachState, hand: XiDachHand) =>
   !state.bonus ? 1 : hand.rank === 'aces' ? 3 : hand.rank === 'blackjack' || hand.rank === 'five' ? 2 : 1
 
-function scoresOf(state: XiDachState): number[] {
+/** Lời lỗ của một nhà con khi so với bài nhà cái lúc này. */
+function compareWithDealer(state: XiDachState, seat: number): number {
   const dealerHand = evaluateXiDach(state.hands[state.dealer]!)
-  const scores = state.hands.map(() => 0)
-  state.hands.forEach((cards, seat) => {
-    if (seat === state.dealer) return
-    const hand = evaluateXiDach(cards)
-    const result = Math.sign(compareXiDach(hand, dealerHand))
-    if (result === 0) return
-    // Thắng ăn theo bài mình, thua chung theo bài nhà cái.
-    const amount = state.bets[seat]! * payout(state, result > 0 ? hand : dealerHand) * result
-    scores[seat]! += amount
-    scores[state.dealer]! -= amount
-  })
+  const hand = evaluateXiDach(state.hands[seat]!)
+  const result = Math.sign(compareXiDach(hand, dealerHand))
+  // Thắng ăn theo bài mình, thua chung theo bài nhà cái.
+  return result === 0 ? 0 : state.bets[seat]! * payout(state, result > 0 ? hand : dealerHand) * result
+}
+
+function scoresOf(state: XiDachState): number[] {
+  const scores = state.hands.map((_, seat) =>
+    seat === state.dealer ? 0 : (state.settled[seat] ?? compareWithDealer(state, seat)),
+  )
+  scores[state.dealer] = 0 - scores.reduce((a, b) => a + b, 0)
   return scores
 }
+
+/** Những nhà con chưa xét. */
+const waitingSeats = (state: Pick<XiDachState, 'settled' | 'dealer'>) =>
+  state.settled.flatMap((score, seat) => (score === null && seat !== state.dealer ? [seat] : []))
+
+/** Nhà cái xét riêng từng người được khi đã đủ tuổi mà vẫn còn rút được; không thì chỉ còn xét hết. */
+export const canCheckXiDach = (hand: readonly Card[]): boolean => canStandXiDach(hand, true) && canDrawXiDach(hand)
 
 /** Chuyển sang nhà con kế tiếp còn phải rút, hết thì tới nhà cái. Sửa trực tiếp `state` (đã là bản sao). */
 function advance(state: XiDachState, from: number): void {
@@ -124,8 +141,7 @@ function advance(state: XiDachState, from: number): void {
     }
   }
   // Mọi nhà con đều có xì bàng hoặc xì dách thì nhà cái không cần rút nữa.
-  const waiting = state.hands.some((cards, seat) => seat !== state.dealer && !isNatural(evaluateXiDach(cards)))
-  if (waiting) state.turn = state.dealer
+  if (waitingSeats(state).length > 0) state.turn = state.dealer
   else state.phase = 'over'
 }
 
@@ -134,10 +150,9 @@ export const xiDach = {
   minPlayers: 2,
   maxPlayers: 7,
 
-  setup({ players, lead = null, streak = 0, bank, options = {} }, random): XiDachState {
+  setup({ players, lead = null, bank, options = {} }, random): XiDachState {
     if (!Number.isInteger(players) || players < 2 || players > 7) throw new RangeError('Xì dách cần 2–7 người')
-    const rotate = lead !== null && streak >= DEALER_ROUNDS
-    const dealer = lead === null ? 0 : rotate ? (lead + 1) % players : lead
+    const dealer = pickDealer(players, lead, random)
     const deck = shuffledDeck(random)
     return {
       bonus: options.bonus ?? false,
@@ -145,11 +160,11 @@ export const xiDach = {
       deck,
       bank: bank ?? Array<number>(players).fill(1000),
       dealer,
-      streak: lead === null || rotate ? 1 : streak + 1,
       bets: Array<number | null>(players).fill(null),
       phase: 'bet',
       turn: dealer,
       stood: Array<boolean>(players).fill(false),
+      settled: Array<number | null>(players).fill(null),
     }
   },
 
@@ -168,6 +183,9 @@ export const xiDach = {
     const hand = state.hands[player]!
     return [
       ...(canDrawXiDach(hand) ? [{ type: 'draw' } as const] : []),
+      ...(player === state.dealer && canCheckXiDach(hand)
+        ? waitingSeats(state).map((seat) => ({ type: 'check', seat }) as const)
+        : []),
       ...(canStandXiDach(hand, player === state.dealer) ? [{ type: 'stand' } as const] : []),
     ]
   },
@@ -180,6 +198,7 @@ export const xiDach = {
       hands: state.hands.map((hand) => [...hand]),
       bets: [...state.bets],
       stood: [...state.stood],
+      settled: [...state.settled],
     }
 
     if (move.type === 'bet') {
@@ -194,11 +213,12 @@ export const xiDach = {
       next.bets[player] = amount
       if (xiDach.activePlayers(next).length > 0) return next
 
-      // Đủ cược thì mở bài. Nhà cái có xì bàng, xì dách thì xét luôn.
+      // Đủ cược thì mở bài. Nhà cái có xì bàng, xì dách thì xét luôn; không thì nhà con có là ăn ngay.
       const hands = next.hands.map(evaluateXiDach)
       if (isNatural(hands[state.dealer]!)) return { ...next, phase: 'over' }
       next.phase = 'play'
       next.stood = hands.map(isNatural)
+      next.settled = next.stood.map((natural, seat) => (natural ? compareWithDealer(next, seat) : null))
       advance(next, state.dealer)
       return next
     }
@@ -214,6 +234,15 @@ export const xiDach = {
     }
 
     const dealer = player === state.dealer
+    if (move.type === 'check') {
+      if (!dealer) throw new IllegalMoveError('Chỉ nhà cái được xét bài')
+      if (!waitingSeats(state).includes(move.seat)) throw new IllegalMoveError('Người này không còn bài để xét')
+      if (!canStandXiDach(hand, true)) throw new IllegalMoveError(`Chưa đủ tuổi, cần ít nhất ${STAND_MIN.dealer} điểm`)
+      if (!canDrawXiDach(hand)) throw new IllegalMoveError('Không rút được nữa thì xét cả bàn')
+      next.settled[move.seat] = compareWithDealer(state, move.seat)
+      if (waitingSeats(next).length === 0) next.phase = 'over'
+      return next
+    }
     if (!canStandXiDach(hand, dealer)) {
       throw new IllegalMoveError(`Chưa đủ tuổi, cần ít nhất ${STAND_MIN[dealer ? 'dealer' : 'player']} điểm`)
     }
@@ -232,19 +261,17 @@ export const xiDach = {
       bank: state.bank,
       bonus: state.bonus,
       dealer: state.dealer,
-      streak: state.streak,
       bets: state.bets,
       phase: state.phase,
       turn: state.phase === 'play' ? state.turn : null,
       stood: state.stood,
-      shown: state.hands.map((hand, seat) =>
-        dealt && seat !== state.dealer && isNatural(evaluateXiDach(hand)) ? hand : null,
-      ),
+      settled: state.settled,
+      shown: state.hands.map((hand, seat) => (state.settled[seat] === null ? null : hand)),
       result: state.phase === 'over' ? { hands: state.hands, scores: scoresOf(state) } : null,
     }
   },
 
   isOver: (state) => state.phase === 'over',
   scores: scoresOf,
-  carry: (state) => ({ lead: state.dealer, streak: state.streak }),
+  carry: (state) => ({ lead: state.dealer }),
 } satisfies Game<XiDachState, XiDachMove, XiDachView>

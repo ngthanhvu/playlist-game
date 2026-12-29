@@ -7,6 +7,7 @@ vi.stubEnv('BOT_DELAY_MS', '1')
 vi.stubEnv('DISCONNECT_GRACE_MS', '20')
 vi.stubEnv('EMPTY_ROOM_MS', '1500')
 vi.stubEnv('PAUSE_SCALE', '0.01')
+vi.stubEnv('NEXT_ROUND_MS', '600000') // test tự bấm ván mới; tự mở ván thì xem next-round.test.ts
 vi.stubEnv('TURN_SECOND_MS', '1000')
 vi.stubEnv('MAX_REGISTERS', '1000')
 const { createApp } = await import('../src/app')
@@ -278,7 +279,7 @@ describe('bàn chơi vui', () => {
         host.room.send('start')
         await vi.waitFor(() => { if (host.view.round !== i || host.view.status !== 'over') throw new Error('chưa xong') }, { timeout: 15_000, interval: 5 })
         const { view, reward, xu } = host.view.table!
-        const won = (view as TienLenView).result!.scores[(view as TienLenView).you]! > 0
+        const won = (view as TienLenView).result!.ranking[0] === (view as TienLenView).you
         expect(reward).toBe(won ? 50 : 0)
         expect(xu).toBeNull()
         if (won) wins++

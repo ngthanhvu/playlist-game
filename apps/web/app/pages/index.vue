@@ -7,6 +7,9 @@ const game = ref<GameId>('tienlen')
 const code = ref('')
 const error = ref('')
 const busy = ref(false)
+/** Mở phòng mới hay tìm phòng để vào. */
+const tab = ref('new')
+const tabs = computed(() => [{ id: 'new', label: 'Chơi mới' }, { id: 'find', label: 'Tìm phòng', badge: rooms.value?.length }])
 const nameInput = useTemplateRef('nameInput')
 
 function ready(): boolean {
@@ -58,115 +61,153 @@ onBeforeUnmount(() => clearInterval(timer))
 <template>
   <main>
     <FestivalNight />
-    <div class="page">
+    <div class="page" :class="tab">
       <header>
         <h1>Hội Làng</h1>
-        <p>Đánh bài, đánh cờ, rải ô ăn quan với bạn bè</p>
+        <p>Đánh bài, đánh cờ, bầu cua, lô tô với bạn bè</p>
       </header>
 
       <WalletBar />
+      <TabBar v-model="tab" class="switch" :tabs="tabs" label="Chơi mới hay tìm phòng" />
 
       <fieldset class="games">
         <legend>Chọn trò chơi</legend>
-        <label v-for="(id, i) in GAME_IDS" :key="id" :class="`scene-${id}`" :style="{ '--i': i }">
-          <input v-model="game" type="radio" name="game" :value="id" :aria-label="gameInfo(id).name" />
-          <span><GameIcon :game="id" />{{ gameInfo(id).name }}</span>
-        </label>
+        <div class="tiles" :class="{ dense: GAME_IDS.length > 8 }" :style="{ '--cols': Math.max(4, Math.ceil(GAME_IDS.length / 2)) }">
+          <label v-for="(id, i) in GAME_IDS" :key="id" :class="`scene-${id}`" :style="{ '--i': i }">
+            <input v-model="game" type="radio" name="game" :value="id" :aria-label="gameInfo(id).name" />
+            <span><GameIcon :game="id" />{{ gameInfo(id).name }}</span>
+          </label>
+        </div>
       </fieldset>
 
       <div class="sheet">
-        <label class="field">
-          Tên của bạn
-          <input ref="nameInput" v-model="name" :maxlength="MAX_NAME_LENGTH" required autocomplete="nickname" />
-        </label>
+        <div class="who">
+          <AvatarPicker v-model="avatar" />
+          <label class="field inset">
+            <span>Tên của bạn</span>
+            <input ref="nameInput" v-model="name" :maxlength="MAX_NAME_LENGTH" required autocomplete="nickname" />
+          </label>
+        </div>
 
-        <AvatarPicker v-model="avatar" />
-
-        <form class="create" @submit.prevent="create">
-          <label class="field">
-            Mật khẩu phòng (không bắt buộc)
+        <form v-if="tab === 'new'" class="create" @submit.prevent="create">
+          <label class="field inset">
+            <span>Mật khẩu phòng (không bắt buộc)</span>
             <input v-model="password" :maxlength="MAX_PASSWORD_LENGTH" autocomplete="off" />
           </label>
           <button class="btn main" :disabled="busy">Tạo phòng</button>
           <p v-if="error" class="error" role="alert">{{ error }}</p>
         </form>
 
-        <form class="join" @submit.prevent="enter(code)">
-          <label class="field">
-            Mã phòng
-            <input v-model="code" class="code" :maxlength="CODE_LENGTH" required autocomplete="off" autocapitalize="characters" spellcheck="false" />
-          </label>
-          <button class="btn plain">Vào phòng</button>
-        </form>
+        <template v-else>
+          <form class="join" @submit.prevent="enter(code)">
+            <label class="field inset">
+              <span>Mã phòng</span>
+              <input v-model="code" class="code" :maxlength="CODE_LENGTH" required autocomplete="off" autocapitalize="characters" spellcheck="false" />
+            </label>
+            <button class="btn">Vào phòng</button>
+          </form>
+          <section class="open">
+            <h2>Phòng đang mở</h2>
+            <p v-if="offline">Không kết nối được máy chủ, đang thử lại…</p>
+            <p v-else-if="rooms?.length === 0">Chưa có phòng nào. Tạo phòng rồi gửi link cho bạn bè.</p>
+            <ul v-else>
+              <li v-for="room in rooms" :key="room.code">
+                <button @click="enter(room.code)">
+                  <GameIcon :game="room.game" />
+                  <strong>{{ gameInfo(room.game).name }} · {{ room.host }}</strong>
+                  <span>{{ room.players }}/{{ room.maxPlayers }} người</span>
+                  <span>{{ room.code }}{{ room.locked ? ' · có mật khẩu' : '' }}</span>
+                  <span>{{ room.status === 'waiting' ? 'Đang chờ' : 'Đang chơi' }}</span>
+                  <span v-if="room.coins" class="coins"><XuIcon /> Bàn {{ stakeText(room) }}</span>
+                </button>
+              </li>
+            </ul>
+          </section>
+        </template>
       </div>
-
-      <section class="open">
-        <h2>Phòng đang mở</h2>
-        <p v-if="offline">Không kết nối được máy chủ, đang thử lại…</p>
-        <p v-else-if="rooms?.length === 0">Chưa có phòng nào. Tạo phòng rồi gửi link cho bạn bè.</p>
-        <ul v-else>
-          <li v-for="room in rooms" :key="room.code">
-            <button @click="enter(room.code)">
-              <GameIcon :game="room.game" />
-              <strong>{{ gameInfo(room.game).name }} · {{ room.host }}</strong>
-              <span>{{ room.players }}/{{ room.maxPlayers }} người</span>
-              <span>{{ room.code }}{{ room.locked ? ' · có mật khẩu' : '' }}</span>
-              <span>{{ room.status === 'waiting' ? 'Đang chờ' : 'Đang chơi' }}</span>
-              <span v-if="room.coins" class="coins"><XuIcon /> Bàn {{ stakeText(room) }}</span>
-            </button>
-          </li>
-        </ul>
-      </section>
     </div>
   </main>
 </template>
 
 <style scoped>
-main { position: relative; min-height: 100%; isolation: isolate; }
-.page { display: grid; gap: 22px; width: min(100%, 460px); margin: 0 auto; padding: 15vh 16px 40px; }
-header { color: #fff; text-align: center; }
-h1 { font: 400 clamp(54px, 17vw, 104px) / 1.15 var(--display); color: var(--gold); text-shadow: 0 3px 0 #e2622c, 0 6px 0 #b8303f, 0 14px 26px rgb(10 8 40 / 55%); animation: drop 0.7s cubic-bezier(0.3, 1.6, 0.5, 1) backwards; }
+main { position: relative; min-height: 100%; overflow: clip; isolation: isolate; }
+/* Cả sảnh cao đúng một màn hình: ô trò chơi co giãn theo chỗ còn lại, danh sách phòng cuộn trong khung. */
+.page { display: grid; grid-template: 'header' auto 'wallet' auto 'switch' auto 'games' minmax(0, 270px) 'sheet' auto / minmax(0, 1fr); align-content: center; gap: clamp(8px, 1.7dvh, 18px); width: min(100%, 460px); height: 100dvh; min-height: 540px; margin: 0 auto; padding: calc(8px + env(safe-area-inset-top)) 14px calc(12px + env(safe-area-inset-bottom)); }
+.page.find { grid-template-rows: auto auto auto 0 minmax(0, 1fr); }
+.find .games { display: none; }
+header { grid-area: header; color: #fff; text-align: center; }
+.wallet { grid-area: wallet; }
+.switch { grid-area: switch; }
+.games { grid-area: games; }
+.sheet { grid-area: sheet; }
+h1 { font: 400 min(15vw, 9dvh, 72px) / 1.15 var(--display); white-space: nowrap; color: var(--gold); text-shadow: 0 3px 0 #e2622c, 0 6px 0 #b8303f, 0 14px 26px rgb(10 8 40 / 55%); animation: drop 0.7s cubic-bezier(0.3, 1.6, 0.5, 1) backwards; }
 @keyframes drop { from { transform: translateY(-60px) scale(0.8); opacity: 0; } }
-header p { margin-top: 12px; text-wrap: balance; font-size: 17px; font-weight: 600; }
-h2, legend { font: 400 20px/1.4 var(--display); color: #fff; }
+header p { margin-top: 8px; text-wrap: balance; font-weight: 600; }
 
-.games { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; min-width: 0; margin: 0; padding: 0; border: 0; }
-.games legend { margin-bottom: 8px; padding: 0; }
-.games label { position: relative; animation: deal 0.45s cubic-bezier(0.3, 1.5, 0.5, 1) backwards; animation-delay: calc(0.15s + var(--i) * 0.06s); }
+.games { display: flex; flex-direction: column; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; }
+.games legend { float: left; margin-bottom: 6px; padding: 0; font: 400 18px/1.3 var(--display); color: #fff; }
+.tiles { display: grid; flex: 1; grid-template: repeat(2, minmax(0, 1fr)) / repeat(var(--cols), minmax(0, 1fr)); gap: 10px 8px; min-height: 0; padding-bottom: 5px; }
+.tiles label { position: relative; min-height: 0; animation: deal 0.45s cubic-bezier(0.3, 1.5, 0.5, 1) backwards; animation-delay: calc(0.15s + var(--i) * 0.06s); }
 @keyframes deal { from { transform: translateY(40px) rotate(-14deg); opacity: 0; } }
-.games input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.games span { display: grid; align-content: space-between; justify-items: center; gap: 4px; height: 100%; padding: 12px 4px 9px; border-radius: 16px; background: linear-gradient(var(--sky-a), var(--sky-b)); box-shadow: inset 0 0 0 2px rgb(255 255 255 / 22%), 0 5px 0 rgb(10 8 40 / 50%); color: #fff; font-size: 14px; font-weight: 800; text-align: center; transition: transform 0.18s cubic-bezier(0.3, 1.8, 0.5, 1), box-shadow 0.18s; }
-.games svg { width: min(100%, 92px); padding: 0 4px; }
-.games input:hover + span { transform: translateY(-4px); }
-.games input:checked + span { transform: translateY(-4px); box-shadow: inset 0 0 0 4px var(--gold), 0 9px 0 rgb(10 8 40 / 50%), 0 0 26px rgb(255 197 61 / 45%); }
-.games input:focus-visible + span { outline: 3px solid #fff; outline-offset: 3px; }
+.tiles input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.tiles span { display: flex; flex-direction: column; align-items: center; gap: 2px; height: 100%; padding: 6px 2px 4px; border-radius: 16px; background: linear-gradient(var(--sky-a), var(--sky-b)); box-shadow: inset 0 0 0 2px rgb(255 255 255 / 22%), 0 5px 0 rgb(10 8 40 / 50%); color: #fff; font-size: 14px; font-weight: 800; line-height: 1.3; text-align: center; transition: transform 0.18s cubic-bezier(0.3, 1.8, 0.5, 1), box-shadow 0.18s; }
+.tiles svg { flex: 1; width: 100%; height: 0; min-height: 0; }
+.tiles input:hover + span { transform: translateY(-3px); }
+.tiles input:checked + span { transform: translateY(-3px); box-shadow: inset 0 0 0 4px var(--gold), 0 8px 0 rgb(10 8 40 / 50%), 0 0 26px rgb(255 197 61 / 45%); }
+.tiles input:focus-visible + span { outline: 3px solid #fff; outline-offset: 3px; }
 
-.sheet { display: grid; gap: 18px; padding: 20px 18px 22px; }
-.create { display: grid; gap: 14px; }
-.main { min-height: 60px; font: 400 21px var(--display); }
-.join { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 10px; padding-top: 18px; border-top: 2px dashed #d9d2ee; }
-.join .btn { background: #ece7fb; }
+.sheet { display: flex; flex-direction: column; gap: 10px; padding: 14px; }
+.find .sheet { min-height: 0; }
+.who { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; }
+.create { display: grid; gap: 10px; }
+.main { min-height: 54px; font: 400 21px var(--display); }
+.join { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; }
 .code { text-transform: uppercase; font-weight: 800; letter-spacing: 0.1em; }
 .error { color: var(--red); font-weight: 600; }
 
-.open { color: #fff; }
-.open p { margin-top: 6px; padding: 12px 16px; border-radius: 14px; background: var(--night); }
-ul { display: grid; gap: 10px; margin-top: 8px; }
-li button { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; gap: 1px 12px; width: 100%; padding: 10px 14px; border: 0; border-radius: 16px; background: var(--paper); color: var(--ink); box-shadow: 0 4px 0 #b9b1d6; text-align: left; transition: transform 0.12s; }
-li button:hover { transform: translateY(-2px); }
+.open { display: flex; flex: 1; flex-direction: column; gap: 6px; min-height: 0; padding-top: 8px; border-top: 2px dashed #d9d2ee; }
+h2 { font: 400 18px/1.4 var(--display); color: var(--red); }
+ul { display: grid; align-content: start; gap: 8px; min-height: 0; margin-inline: -4px; padding: 2px 4px 6px; overflow-y: auto; overscroll-behavior: contain; }
+li button { display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; align-items: center; gap: 0 12px; width: 100%; padding: 7px 12px; border: 0; border-radius: 14px; background: #ece7fb; box-shadow: 0 3px 0 #c5bce2; text-align: left; }
+li button:hover { background: #ddd4f7; }
 li button > svg { grid-row: 1 / 3; }
 li .coins { grid-column: 2 / -1; color: #8a4a00; font-weight: 600; text-align: left; }
 li strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 li span:nth-of-type(odd) { text-align: right; }
-li span { font-size: 15px; }
+li span { font-size: 14px; }
+@media (max-height: 640px) {
+  header p, .games legend { display: none; }
+  .sheet { padding: 12px; }
+}
+@media (max-width: 359px) { .tiles span { font-size: 12px; } }
+@media (max-width: 899px) {
+  /* Từ 9 trò thì năm cột, chữ nhỏ lại cho vừa ô. */
+  .dense { column-gap: 6px; }
+  .dense span { font-size: 12px; }
+}
+@media (max-width: 359px) { .dense span { font-size: 10.5px; } }
 
-/* Màn rộng: trò chơi bên trái, tờ ghi tên bên phải. */
-@media (min-width: 980px) {
-  .page { grid-template-columns: minmax(0, 1fr) 400px; grid-template-rows: auto auto 1fr; gap: 26px 48px; position: relative; width: min(100%, 1140px); padding: 19vh 24px 40px; }
-  header { text-align: left; }
-  header p { font-size: 20px; }
-  .sheet { grid-area: 1 / 2 / 4 / 3; align-self: start; }
-  .wallet { position: absolute; top: calc(19vh - 88px); right: 24px; width: 400px; }
-  .games span { font-size: 16px; padding-block: 16px 12px; }
+/* Màn rộng: tên và trò chơi bên trái, ví và tờ ghi tên bên phải. */
+@media (min-width: 900px), (min-width: 560px) and (max-height: 500px) {
+  .page, .page.find { grid-template: 'header wallet' auto 'header switch' auto 'games sheet' minmax(0, 340px) / minmax(0, 1fr) clamp(270px, 40vw, 400px); gap: 14px clamp(16px, 4vw, 48px); width: min(100%, 1100px); padding-inline: max(24px, env(safe-area-inset-left)); }
+  .find .games { display: flex; }
+  .new .sheet { align-self: start; }
+  header { align-self: center; text-align: left; }
+  h1 { font-size: clamp(40px, min(8.5vw, 14dvh), 104px); }
+  header p { font-size: 19px; }
+}
+@media (min-width: 900px) and (min-height: 501px) {
+  .page .switch { align-self: end; }
+  .tiles span { padding-block: 12px 8px; font-size: 16px; }
+  .sheet { gap: 14px; padding: 18px; }
+  .create { gap: 14px; }
+}
+@media (min-width: 560px) and (max-height: 500px) {
+  .page, .page.find { min-height: 310px; gap: 8px 16px; padding-block: 8px; }
+  header p { display: none; }
+  .sheet { gap: 8px; padding: 10px 12px; }
+  .create { gap: 8px; }
+  .main { min-height: 46px; }
+  h2 { display: none; }
 }
 </style>

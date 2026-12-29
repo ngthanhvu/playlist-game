@@ -1,7 +1,7 @@
 import { randomInt, randomUUID } from 'node:crypto'
 import { Room, ServerError, matchMaker, type AuthContext, type Client } from '@colyseus/core'
 import { z } from 'zod'
-import { IllegalMoveError } from '@game/core'
+import { IllegalMoveError, type TienLenState } from '@game/core'
 import {
   AVATARS,
   CLOSE_REMOVED,
@@ -10,14 +10,20 @@ import {
   CODE_LENGTH,
   GAME_IDS,
   JOIN_ERROR,
+  MATCH_TARGETS,
+  MAX_CHAT_LENGTH,
   MAX_NAME_LENGTH,
   MAX_PASSWORD_LENGTH,
+  MAX_PING,
   STAKES,
+  STICKER_IDS,
+  THROW_IDS,
   TURN_SECONDS,
   gameInfo,
   minXu,
   settleXu,
   type AnyGameView,
+  type ChatLine,
   type GameId,
   type MemberInfo,
   type RoomConfig,
@@ -25,6 +31,7 @@ import {
   type RoomStatus,
   type RoomView,
   type ServerMessages,
+  type Standing,
 } from '@game/shared'
 import { accountFromCookies } from './account-api'
 import { games } from './games'
@@ -41,8 +48,21 @@ const EMPTY_ROOM_MS = env('EMPTY_ROOM_MS', 5 * 60_000)
 const TURN_SECOND_MS = env('TURN_SECOND_MS', 1000)
 /** Nhân với thời gian chờ client chiếu nước đi (`pauseMs`); chỉ test mới đổi. */
 const PAUSE_SCALE = env('PAUSE_SCALE', 1)
+/** Hết ván thì chừng này sau phòng tự mở ván mới, trừ game có nhịp riêng (`nextMs`). */
+const NEXT_ROUND_MS = env('NEXT_ROUND_MS', 10_000)
+/** Nhân với điểm dừng của trận Tiến lên, để test không phải chơi hàng chục ván; chỉ test mới đổi. */
+const TARGET_SCALE = env('TARGET_SCALE', 1)
 /** Hết giờ liên tiếp chừng này lần thì bot đánh thay tới khi người chơi quay lại. */
 const MAX_TIMEOUTS = 2
+/** Phòng tự mở ván mới mà chừng này ván liền không ai đụng tay thì nghỉ, về phòng chờ. */
+const MAX_IDLE_ROUNDS = 3
+/** Bàn ăn xu: để hết giờ mà không đi nước nào chừng này ván liền thì ngồi ngoài, kẻo mất xu dần. */
+const MAX_ASLEEP_ROUNDS = 2
+/** Số câu gần nhất phòng còn nhớ, cho người vào sau hoặc nối lại. */
+const CHAT_HISTORY = 50
+/** Mỗi người nói hoặc ném nhiều nhất chừng này lần trong chừng này mili giây. */
+const CHAT_BURST = 8
+const CHAT_WINDOW_MS = 8000
 
 const BOT_NAMES = ['Tèo', 'Bưởi', 'Sáu Lèo', 'Cô Ba', 'Út Mót', 'Chú Tư', 'Mận', 'Bảy Búa', 'Dì Năm', 'Cu Tí']
 
@@ -59,8 +79,17 @@ const configSchema = z
     turnSeconds: z.literal([...TURN_SECONDS]),
     coins: z.boolean(),
     stake: z.literal([...STAKES]),
+    target: z.literal([...MATCH_TARGETS]),
   })
   .partial()
+
+const pingSchema = z.number().int().min(0).max(MAX_PING)
+const chatSchema = z.discriminatedUnion('type', [
+  // Xuống dòng, khoảng trắng dồn và ký tự điều khiển thành một dấu cách.
+  z.object({ type: z.literal('text'), text: z.string().transform((text) => text.replace(/[\s\p{Cc}]+/gu, ' ').trim()).pipe(z.string().min(1).max(MAX_CHAT_LENGTH)) }),
+  z.object({ type: z.literal('sticker'), sticker: z.enum(STICKER_IDS) }),
+  z.object({ type: z.literal('throw'), item: z.enum(THROW_IDS), to: z.number() }),
+])
 
 interface Member {
   id: number
@@ -69,6 +98,8 @@ interface Member {
   /** Null với bot. */
   key: string | null
   client: Client | null
+  /** Số ms client tự đo, null khi chưa có. */
+  ping: number | null
   /** Tài khoản đang đăng nhập, null với khách và bot. */
   account: number | null
   /** Người chơi bỏ đi giữa ván: bot đánh nốt, hết ván thì xóa. */
@@ -76,9 +107,20 @@ interface Member {
   /** Bot đánh thay vì hết giờ nhiều lần. */
   auto: boolean
   timeouts: number
+  /** Đã tự đi nước nào trong ván này chưa. */
+  acted: boolean
+  /** Số ván liền để hết giờ mà không tự đi nước nào. */
+  asleep: number
   graceUntil: number
   score: number
+  /** Các lần nói gần đây, để chặn nói dồn dập. */
+  saidAt: number[]
+  /** Thành tích trong trận Tiến lên đang chơi. */
+  match: MatchRecord
 }
+
+type MatchRecord = Pick<Standing, 'points' | 'rounds' | 'firsts' | 'chop' | 'chopped'>
+const freshRecord = (): MatchRecord => ({ points: 0, rounds: 0, firsts: 0, chop: 0, chopped: 0 })
 
 const defaultOptions = (game: GameId) =>
   Object.fromEntries(gameInfo(game).options.map((option) => [option.key, option.default]))
@@ -104,10 +146,12 @@ export class TableRoom extends Room {
   override maxMessagesPerSecond = 20
 
   private password = ''
-  private config: RoomConfig = { game: 'tienlen', options: defaultOptions('tienlen'), turnSeconds: 30, coins: false, stake: STAKES[0] }
+  private config: RoomConfig = { game: 'tienlen', options: defaultOptions('tienlen'), turnSeconds: 30, coins: false, stake: STAKES[0], target: MATCH_TARGETS[0] }
   private status: RoomStatus = 'waiting'
   private members: Member[] = []
   private nextId = 1
+  private chat: ChatLine[] = []
+  private nextLine = 1
 
   // --- Ván hiện tại ---
   private round = 0
@@ -122,9 +166,15 @@ export class TableRoom extends Room {
   private rewards: number[] = []
   /** Phần đầu mã ván trong sổ xu. */
   private readonly ledgerKey = randomUUID()
-  private carry: { id: number; streak: number } | null = null
+  /** Trận Tiến lên đã có người đạt điểm dừng; ván kế mở trận mới. */
+  private matchOver = false
+  private carry: { id: number } | null = null
   /** Ghế → thời điểm phải đánh xong. */
   private deadlines = new Map<number, number>()
+  /** Số ván liền không người thật nào đi nước nào. */
+  private idleRounds = 0
+  /** Lúc game tự chạy nhịp kế (lô tô kêu số) hoặc tự mở ván mới, null là không có. */
+  private tickAt: number | null = null
   private turnTimer: { clear(): void } | null = null
   private emptyTimer: { clear(): void } | null = null
 
@@ -140,7 +190,12 @@ export class TableRoom extends Room {
     this.roomId = await freshCode()
     this.watchEmpty()
 
-    this.onMessage('ready', (client) => this.sendTo(client))
+    this.onMessage('ready', (client) => {
+      this.sendTo(client)
+      if (this.memberOf(client) && this.chat.length > 0) client.send('chat', this.chat satisfies ServerMessages['chat'])
+    })
+    this.onMessage('say', (client, message: unknown) => this.guard(client, () => this.say(client, message)))
+    this.onMessage('ping', (client, message: unknown) => this.guard(client, () => this.setPing(client, message)))
     this.onMessage('move', (client, message: unknown) => this.guard(client, () => this.humanMove(client, message)))
     this.onMessage('back', (client) => {
       const member = this.memberOf(client)
@@ -160,7 +215,10 @@ export class TableRoom extends Room {
     host('config', (message) => this.configure(message))
     host('addBot', () => this.addBot())
     host('removeMember', (message) => this.removeMember(message))
-    host('start', () => this.startRound())
+    host('start', () => {
+      this.idleRounds = 0
+      this.startRound()
+    })
     host('lobby', () => {
       if (this.status === 'over') this.status = 'waiting'
     })
@@ -185,6 +243,7 @@ export class TableRoom extends Room {
       known.account = account
       const old = known.client
       known.client = client
+      known.ping = null
       known.name = name
       known.avatar = avatar
       known.left = false
@@ -234,7 +293,7 @@ export class TableRoom extends Room {
   private createMember(name: string, avatar: number, key: string | null, client: Client | null, account: number | null): Member {
     return {
       id: this.nextId++, name, avatar, key, client, account,
-      left: false, auto: false, timeouts: 0, graceUntil: 0,
+      left: false, auto: false, timeouts: 0, acted: false, asleep: 0, graceUntil: 0, ping: null, saidAt: [], match: freshRecord(),
       score: this.config.coins ? wallet.balance(account!) : this.info.startingBank,
     }
   }
@@ -281,6 +340,38 @@ export class TableRoom extends Room {
     this.emptyTimer = this.clock.setTimeout(() => void this.disconnect(), waiting ? EMPTY_ROOM_MS : 0)
   }
 
+  // --- Trò chuyện ---
+
+  private say(client: Client, raw: unknown) {
+    const member = this.memberOf(client)
+    if (!member) return
+    const message = chatSchema.parse(raw)
+    const now = Date.now()
+    member.saidAt = member.saidAt.filter((at) => now - at < CHAT_WINDOW_MS)
+    if (member.saidAt.length >= CHAT_BURST) throw new IllegalMoveError('Từ từ thôi, nghỉ tay vài giây đã')
+
+    const from = { id: member.id, name: member.name, avatar: member.avatar }
+    let line: ChatLine
+    if (message.type === 'throw') {
+      const target = this.members.find((other) => other.id === message.to)
+      if (!target || target === member) throw new IllegalMoveError('Không ném trúng ai cả')
+      line = { ...message, id: this.nextLine++, from, to: { id: target.id, name: target.name } }
+    } else {
+      line = { ...message, id: this.nextLine++, from }
+    }
+    member.saidAt.push(now)
+    this.chat = [...this.chat, line].slice(-CHAT_HISTORY)
+    for (const { client: listener } of this.members) listener?.send('said', line satisfies ServerMessages['said'])
+  }
+
+  private setPing(client: Client, raw: unknown) {
+    const member = this.memberOf(client)
+    if (!member) return
+    member.ping = pingSchema.parse(raw)
+    const pings = Object.fromEntries(this.members.flatMap(({ id, ping, client: online }) => (online && ping !== null ? [[id, ping]] : [])))
+    for (const { client: listener } of this.members) listener?.send('pings', pings satisfies ServerMessages['pings'])
+  }
+
   // --- Phòng chờ ---
 
   private get info() {
@@ -312,16 +403,24 @@ export class TableRoom extends Room {
       game, options, coins,
       turnSeconds: change.turnSeconds ?? this.config.turnSeconds,
       stake: change.stake ?? this.config.stake,
+      target: change.target ?? this.config.target,
     }
 
     if (changed || switched) {
       this.status = 'waiting'
-      this.carry = null
+      this.resetMatch()
       while (this.members.length > info.maxPlayers) {
         this.members.splice(this.members.findLastIndex((member) => member.key === null), 1)
       }
       for (const member of this.members) member.score = coins ? wallet.balance(member.account!) : info.startingBank
     }
+  }
+
+  /** Mở trận mới: xóa bảng xếp hạng, ván đầu lại do lá nhỏ nhất mở màn. */
+  private resetMatch() {
+    this.matchOver = false
+    this.carry = null
+    for (const member of this.members) member.match = freshRecord()
   }
 
   private assertCoinsReady() {
@@ -355,22 +454,27 @@ export class TableRoom extends Room {
 
   // --- Ván bài ---
 
-  private startRound() {
+  /** `auto`: phòng tự mở ván kế; ở bàn ăn xu, ai không đủ xu hoặc đang bỏ máy thì ngồi ngoài thay vì cả bàn phải dừng. */
+  private startRound(auto = false) {
     this.assertNotPlaying()
     const { minPlayers, startingBank } = this.info
     const { coins, stake, game } = this.config
     // Không cược xu của người đang mất kết nối; họ quay lại thì vào ván sau.
-    const players = coins ? this.members.filter((member) => member.client) : [...this.members]
+    if (coins) for (const member of this.members) member.score = wallet.balance(member.account!)
+    const least = coins ? minXu(game, stake) : 0
+    const players = coins ? this.members.filter((member) => member.client && (!auto || (member.score >= least && !member.auto))) : [...this.members]
     if (players.length < minPlayers) {
       throw new IllegalMoveError(coins ? `Cần ít nhất ${minPlayers} người đang kết nối` : `Cần ít nhất ${minPlayers} người, thêm bot nhé`)
     }
     if (coins) {
-      for (const member of this.members) member.score = wallet.balance(member.account!)
-      const least = minXu(game, stake)
       const broke = players.filter((member) => member.score < least).map((member) => member.name)
       if (broke.length > 0) throw new IllegalMoveError(`Cần ít nhất ${least} xu mới chơi được: ${broke.join(', ')}`)
     }
 
+    if (this.matchOver) {
+      this.resetMatch()
+      if (!coins) for (const member of this.members) member.score = startingBank
+    }
     this.seats = players
     this.accounts = players.map((member) => member.account)
     this.xu = null
@@ -378,24 +482,38 @@ export class TableRoom extends Room {
     for (const member of this.seats) {
       if (!coins && startingBank > 0 && member.score <= 0) member.score = startingBank
       member.timeouts = 0
+      member.acted = false
     }
     const lead = this.seats.findIndex((member) => member.id === this.carry?.id)
     this.bank = this.seats.map((member) => member.score)
     this.round++
     this.status = 'playing'
     this.deadlines.clear()
+    this.tickAt = null
     this.setGame(
       games[this.config.game].rules.setup(
         {
           players: this.seats.length,
           lead: lead < 0 ? null : lead,
-          streak: lead < 0 ? 0 : this.carry!.streak,
           bank: this.bank,
           options: this.config.options,
         },
         randomInt,
       ),
     )
+  }
+
+  /** Hết ván thì tự mở ván kế; không còn ai chơi hoặc không đủ người thì về phòng chờ. */
+  private nextRound() {
+    try {
+      if (!this.host()) throw new IllegalMoveError('Không còn ai ở bàn')
+      if (++this.idleRounds > MAX_IDLE_ROUNDS) throw new IllegalMoveError(`${MAX_IDLE_ROUNDS} ván liền không ai chơi nên nghỉ tay một lát`)
+      this.startRound(true)
+    } catch (error) {
+      if (!(error instanceof IllegalMoveError)) throw error
+      this.status = 'waiting'
+      for (const { client } of this.members) client?.send('rejected', { message: error.message } satisfies ServerMessages['rejected'])
+    }
   }
 
   private humanMove(client: Client, message: unknown) {
@@ -405,6 +523,8 @@ export class TableRoom extends Room {
     const move = games[this.config.game].move.parse(message)
     const next = games[this.config.game].rules.applyMove(this.game, seat, move as never, randomInt)
     this.setAuto(member, false)
+    member.acted = true
+    this.idleRounds = 0
     this.setGame(next, seat)
     this.sync()
   }
@@ -415,20 +535,24 @@ export class TableRoom extends Room {
     const { rules } = games[this.config.game]
     if (!rules.isOver(game)) return
     this.status = 'over'
+    // Nhịp của ván cũ (lô tô đang chờ kêu số) không được tính vào giờ chờ ván mới.
+    this.tickAt = null
     const scores = rules.scores(game)
-    this.finish(scores)
-    const { lead, streak } = rules.carry(game)
-    this.carry = { id: this.seats[lead]!.id, streak }
+    const { lead } = rules.carry(game)
+    this.finish(scores, lead)
+    this.markAsleep()
+    this.carry = { id: this.seats[lead]!.id }
     this.members = this.members.filter((member) => !member.left)
   }
 
   /** Cộng điểm phòng hoặc xu, ghi tiến độ nhiệm vụ và thưởng cho người có tài khoản. */
-  private finish(scores: number[]) {
+  private finish(scores: number[], lead: number) {
     const { game, coins, stake } = this.config
-    const best = Math.max(...scores)
-    // Tiến lên thì về nhất mới là thắng; các game khác có điểm dương là thắng.
-    const won = (seat: number) => scores[seat]! > 0 && (this.info.unit !== 'điểm' || scores[seat] === best)
-    const changes = coins ? settleXu(game, scores, this.bank, stake) : scores
+    // Tiến lên thì về nhất mới là thắng, dù bị chặt nên ít điểm; các game khác có điểm dương là thắng.
+    const first = game === 'tienlen' ? lead : undefined
+    const won = (seat: number) => (first === undefined ? scores[seat]! > 0 : seat === first)
+    const changes = coins ? settleXu(game, scores, this.bank, stake, first) : scores
+    if (first !== undefined) this.recordMatch(scores, first)
     const seats = this.seats.map((_, seat) => seat).filter((seat) => this.accounts[seat] !== null)
     try {
       const rewards = wallet.finishRound(
@@ -450,6 +574,41 @@ export class TableRoom extends Room {
     this.seats.forEach((member, seat) => (member.score += changes[seat]!))
   }
 
+  /** Hết giờ mỗi ván một lần thì chưa tới lượt bot đánh thay, nhưng bàn ăn xu tự chạy nên vẫn phải cho ngồi ngoài. */
+  private markAsleep() {
+    // Bầu cua không đặt thì không mất gì.
+    if (!this.config.coins || this.config.game === 'baucua') return
+    for (const member of this.seats) {
+      if (member.acted) member.asleep = 0
+      else if (member.timeouts > 0 && ++member.asleep >= MAX_ASLEEP_ROUNDS) member.auto = true
+    }
+  }
+
+  private recordMatch(scores: number[], first: number) {
+    const { chops } = this.game as TienLenState
+    const total = (side: 'by' | 'from', seat: number) => chops.reduce((sum, chop) => sum + (chop[side] === seat ? chop.points : 0), 0)
+    this.seats.forEach((member, seat) => {
+      const { match } = member
+      match.points += scores[seat]!
+      match.rounds++
+      if (seat === first) match.firsts++
+      match.chop += total('by', seat)
+      match.chopped += total('from', seat)
+    })
+    const { target } = this.config
+    this.matchOver = target > 0 && this.seats.some((member) => member.match.points >= target * TARGET_SCALE)
+  }
+
+  private standings(): Standing[] {
+    const ahead = (a: MatchRecord, b: MatchRecord) => b.points - a.points || b.firsts - a.firsts
+    return [...this.seats]
+      .sort((a, b) => ahead(a.match, b.match))
+      .map(({ id, name, avatar, match }, _, all) => ({
+        id, name, avatar, ...match,
+        place: 1 + all.findIndex((other) => ahead(other.match, match) === 0),
+      }))
+  }
+
   // --- Đồng hồ lượt và bot ---
 
   private botControls(member: Member) {
@@ -458,6 +617,7 @@ export class TableRoom extends Room {
 
   private setAuto(member: Member, auto: boolean) {
     member.timeouts = 0
+    member.asleep = 0
     if (member.auto !== auto) this.resetDeadline(member)
     member.auto = auto
   }
@@ -466,15 +626,27 @@ export class TableRoom extends Room {
     this.deadlines.delete(this.seats.indexOf(member))
   }
 
+  /** Hết ván thì bao lâu sau tự mở ván mới. Hết trận Tiến lên thì đứng lại cho cả bàn xem hạng, chờ chủ phòng. */
+  private nextRoundMs(): number | null {
+    const { rules } = games[this.config.game]
+    if (this.matchOver) return null
+    if (rules.nextMs !== undefined) return rules.nextMs * PAUSE_SCALE
+    return NEXT_ROUND_MS + (rules.pauseMs?.(this.game) ?? 0) * PAUSE_SCALE
+  }
+
   private schedule() {
     this.turnTimer?.clear()
     this.turnTimer = null
     const { rules } = games[this.config.game]
     const active = this.status === 'playing' ? rules.activePlayers(this.game) : []
     for (const seat of this.deadlines.keys()) if (!active.includes(seat)) this.deadlines.delete(seat)
-    if (active.length === 0) return
-
     const now = Date.now()
+    const turnMs = this.config.turnSeconds * TURN_SECOND_MS
+    const tick = this.status === 'playing' ? (rules.tickMs?.(this.game) ?? null) : null
+    const tickMs = this.status === 'over' ? this.nextRoundMs() : tick === 'turn' ? turnMs : tick === null ? null : tick * PAUSE_SCALE
+    this.tickAt = tickMs === null ? null : (this.tickAt ?? now + tickMs)
+    if (active.length === 0 && this.tickAt === null) return
+
     const pause = (rules.pauseMs?.(this.game) ?? 0) * PAUSE_SCALE
     for (const seat of active) {
       if (this.deadlines.has(seat)) continue
@@ -483,17 +655,21 @@ export class TableRoom extends Room {
         seat,
         this.botControls(member)
           ? Math.max(now + pause + BOT_DELAY_MS, member.left ? 0 : member.graceUntil)
-          : now + pause + this.config.turnSeconds * TURN_SECOND_MS,
+          : Math.min(now + pause + turnMs, tick === 'turn' ? this.tickAt! : Infinity),
       )
     }
-    const wait = Math.min(...this.deadlines.values()) - now
+    const wait = Math.min(...this.deadlines.values(), this.tickAt ?? Infinity) - now
     this.turnTimer = this.clock.setTimeout(() => this.expire(), Math.max(1, wait))
   }
 
-  /** Tới hạn: bot đánh, hoặc đánh thay người hết giờ. */
+  /** Tới hạn: bot đánh, đánh thay người hết giờ, game tự chạy một nhịp hoặc tự mở ván mới. */
   private expire() {
-    const [seat, deadline] = [...this.deadlines].reduce((a, b) => (b[1] < a[1] ? b : a))
-    if (deadline <= Date.now()) {
+    const [seat, deadline] = [...this.deadlines].reduce((a, b) => (b[1] < a[1] ? b : a), [-1, Infinity])
+    if (this.tickAt !== null && this.tickAt <= Date.now() && this.tickAt < deadline) {
+      this.tickAt = null
+      if (this.status === 'over') this.nextRound()
+      else this.setGame(games[this.config.game].rules.tick!(this.game, randomInt))
+    } else if (deadline <= Date.now()) {
       const member = this.seats[seat]!
       const { rules, bot, timeout } = games[this.config.game]
       const view = rules.viewFor(this.game, seat) as never
@@ -549,6 +725,7 @@ export class TableRoom extends Room {
       you: you.id,
       host: this.host()?.id ?? null,
       round: this.round,
+      away: this.config.coins && this.status !== 'waiting' && seat < 0 && you.auto,
       table:
         seat < 0
           ? null
@@ -561,8 +738,10 @@ export class TableRoom extends Room {
               timers: [...this.deadlines]
                 .filter(([active]) => !this.botControls(this.seats[active]!))
                 .map(([active, at]) => ({ seat: active, ms: Math.max(0, at - now) })),
+              tickMs: this.tickAt === null ? null : Math.max(0, this.tickAt - now),
               xu: this.xu,
               reward: this.rewards[seat] ?? 0,
+              match: this.config.game === 'tienlen' ? { over: this.matchOver, standings: this.standings() } : null,
             },
     } satisfies RoomView)
   }

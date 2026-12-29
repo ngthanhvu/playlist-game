@@ -2,7 +2,7 @@
 
 ![Hội Làng: bài, cờ và đèn lồng đêm hội](docs/thumbnail.png)
 
-Web game bài và cờ chơi cá nhân và với bạn bè, không phát hành công khai. Có Tiến lên miền Nam, UNO, Xì dách, Bài cào, Poker Texas Hold’em, Ca rô và Ô ăn quan, chơi online qua mã phòng hoặc link mời, thêm bot vào ghế trống. Có tài khoản thì có thêm ví xu dùng chung cho mọi game.
+Web game bài, cờ và trò hội chơi cá nhân và với bạn bè, không phát hành công khai. Có Tiến lên miền Nam, UNO, Xì dách, Bài cào, Liêng, Poker Texas Hold’em, Bầu cua, Lô tô, Ca rô và Ô ăn quan, chơi online qua mã phòng hoặc link mời, thêm bot vào ghế trống. Có tài khoản thì có thêm ví xu dùng chung cho mọi game.
 
 ## Chạy để phát triển
 
@@ -101,6 +101,7 @@ services:
 | `EMPTY_ROOM_MS` | `300000` | Phòng không còn ai kết nối thì giữ bao lâu |
 | `DISCONNECT_GRACE_MS` | `6000` | Rớt mạng đúng lượt thì chờ bao lâu rồi bot đánh thay |
 | `BOT_DELAY_MS` | `1100` | Bot nghĩ bao lâu trước khi đánh |
+| `NEXT_ROUND_MS` | `10000` | Hết ván bao lâu thì tự mở ván mới (Bầu cua có nhịp riêng) |
 
 Giữ nguyên `PORT` và `DATA_FILE`: Caddy, healthcheck và ổ lưu đang trỏ theo giá trị có sẵn. Dùng cả HTTPS bằng Caddy lẫn các
 biến này thì gộp vào chung một file override.
@@ -167,15 +168,33 @@ pnpm test:e2e       # chơi trọn ván trên trình duyệt, 3 cỡ màn hình
 | `apps/web` | Nuxt: giao diện |
 
 Thêm game mới: viết luật theo interface `Game`, viết bot, rồi khai báo ở `packages/shared/src/games.ts` và
-`apps/server/src/games.ts`, thêm một component bàn chơi. Không phải sửa phần phòng.
+`apps/server/src/games.ts`, thêm một component bàn chơi. Không phải sửa phần phòng. Game tự chạy theo nhịp mà không chờ ai
+đi (như kêu số lô tô) thì thêm `tickMs` và `tick` vào luật; muốn nhịp sang ván mới khác giờ chung của phòng thì thêm `nextMs`.
 
 ## Cách phòng hoạt động
 
+- Gửi link qua Messenger, Zalo thì hiện ảnh bìa, tên người rủ và game (`apps/web/server/plugins/link-preview.ts`, ảnh ở
+  `apps/web/public/moi-choi.jpg`). Các app này nhớ bản đầu tiên của mỗi link, nên đổi game sau khi gửi thì thẻ cũ không đổi theo.
 - Ghế gắn với một khóa bí mật lưu trong trình duyệt. Rớt mạng hoặc tải lại trang thì vào lại đúng ghế; hai tab trong
   cùng trình duyệt là cùng một người. Muốn thử nhiều người trên một máy thì dùng cửa sổ ẩn danh hoặc trình duyệt khác.
 - Rớt mạng đúng lượt thì sau 6 giây bot đánh thay. Hết giờ 2 lần liền thì bot đánh thay tới khi người chơi bấm quay lại.
+- Hết ván thì kết quả hiện trên bàn rồi 10 giây sau tự sang ván mới; chủ phòng bấm được để chia ngay hoặc về phòng chờ.
+  Hết trận Tiến lên thì dừng lại cho cả bàn xem hạng, chờ chủ phòng mở trận mới. Ba ván liền không người thật nào đi
+  nước nào thì bàn nghỉ, về phòng chờ.
+- Bàn ăn xu tự sang ván mới thì ai không đủ xu, đang mất kết nối hoặc bỏ máy (bot đang đánh thay, hay 2 ván liền chỉ để
+  hết giờ) sẽ ngồi ngoài, có nút để vào lại từ ván sau.
+- Người về nhất đội cúp trên nhân vật, có pháo hoa lúc vừa thắng. Tiến lên thì có ngay khi hết bài, hết trận thì cúp về người vô địch.
+- Mỗi máy tự đo ping 3 giây một lần rồi báo cho cả phòng: số ms của mình ở góc bàn, cột sóng của người khác ở góc nhân vật.
+  Dưới 100 ms đủ 4 cột, dưới 200 là 3, dưới 400 là 2, chậm hơn còn 1. Bot không có cột sóng.
 - Chủ phòng là người đang kết nối vào sớm nhất. Không còn ai kết nối thì phòng tự đóng sau 5 phút.
 - Ván và điểm chỉ nằm trong bộ nhớ: khởi động lại game server là mất. Tài khoản và ví xu thì không.
+
+## Trò chuyện trong phòng
+
+- Nút bong bóng ở góc mở khung chat: gõ chữ (tối đa 100 ký tự), câu có sẵn và sticker. Lời nói hiện ngay trên ghế người nói.
+- Chạm vào khung của người khác để ném đồ: hoa, bia, cà chua, trứng, dép, xô nước.
+- Mỗi người tối đa 8 lần trong 8 giây. Phòng nhớ 50 câu gần nhất trong bộ nhớ, không ghi ra đĩa, phòng đóng là mất.
+- Thêm sticker hoặc món đồ: khai báo ở `packages/shared/src/chat.ts`, vẽ ở `StickerArt.vue` hoặc `ThrowArt.vue`.
 
 ## Tài khoản và ví xu
 
@@ -185,9 +204,9 @@ Xu là tiền ảo: không nạp, không rút, không đổi quà, không có n�
 - Đăng ký bằng tên và mật khẩu, không cần email. Khách vẫn chơi được, chỉ không có ví và không vào được bàn ăn xu.
 - Mở tài khoản được 10.000 xu. Mỗi ngày (0 giờ Việt Nam) có điểm danh, 3 nhiệm vụ và một lượt quay.
 - Thắng ở bàn chơi vui có bot được 50 xu mỗi ván. Còn dưới 500 xu thì nhận cứu trợ cho đủ 1.000. Cả hai không giới hạn.
-- Bàn ăn xu: Xì dách, Bài cào, Poker cược thẳng xu trong ví; các game còn lại chủ phòng chọn mức 50, 100 hoặc 500.
+- Bàn ăn xu: Xì dách, Bài cào, Liêng, Poker, Bầu cua cược thẳng xu trong ví; các game còn lại chủ phòng chọn mức 50, 100 hoặc 500.
   Không có bot, mỗi tài khoản ngồi một bàn. Bỏ bàn giữa ván thì bot đánh nốt và vẫn tính xu.
-- Tiến lên ăn xu: tiền thối bài về tay người nhất. UNO, Ca rô, Ô ăn quan: mỗi người thua trả một mức cho người thắng.
+- Tiến lên ăn xu: tiền thối bài về tay người nhất. UNO, Lô tô, Ca rô, Ô ăn quan: mỗi người thua trả một mức cho người thắng.
 - Không ai mất quá số xu đang có; thiếu thì những người thắng chia nhau phần thu được.
 - Xu chỉ cộng trừ khi ván xong. Server dừng giữa ván thì ván đó không tính.
 
@@ -207,7 +226,12 @@ Tiến lên (`tienlen/scoring.ts`):
 
 - Bàn 3 người: +1, 0, −1. Bàn 2 người: +1, −1.
 - Tới trắng: mỗi người còn lại −2, người thắng nhận tổng số đó.
-- Điểm thối chỉ trừ người thối, không cộng cho ai. Chặt heo chưa tính điểm.
+- Điểm thối chỉ trừ người thối, không cộng cho ai: heo đen 1, heo đỏ 2, mỗi hàng 2.
+- Cháy bài: có người về nhất mà ai chưa đánh lá nào thì nghỉ luôn, xếp cuối và cùng chịu điểm bét (vẫn tính thối như thường).
+- Bị chặt mất điểm theo đúng mức đó, người chặt được cộng. Đôi heo tính từng lá. Chặt chồng thì người chặt sau cùng ăn hết, người bị chặt sau cùng trả hết.
+- Thắng ván là về nhất, kể cả khi bị chặt nên ít điểm hơn người khác.
+- Phòng chờ chọn được điểm dừng (5–50, mặc định không dừng). Hết ván mà có người đủ điểm thì hết trận, ai nhiều điểm nhất vô địch, bằng nhau thì xét số lần về nhất. Ván kế mở trận mới, điểm về 0.
+- Bảng xếp hạng tính theo trận trong phòng, không ghi ra đĩa. Bàn ăn xu vẫn cộng trừ xu từng ván như cũ.
 - Bàn 2–3 người, nếu 3 bích không được chia thì ai giữ lá nhỏ nhất đi trước.
 
 UNO (`uno/game.ts`):
@@ -219,15 +243,36 @@ UNO (`uno/game.ts`):
 Xì dách (`xidach/game.ts`):
 
 - Cược 10–100 chip. Mặc định thắng thua một ăn một; có tùy chọn xì bàng ăn ba, xì dách và ngũ linh ăn đôi.
-- Nhà cái có xì bàng hoặc xì dách thì xét bài ngay. Cùng ngũ linh là hòa. Nhà cái không xét lẻ từng người.
-- Ván đầu chủ phòng làm cái.
+- Nhà cái có xì bàng hoặc xì dách thì xét bài ngay. Cùng ngũ linh là hòa.
+- Nhà cái đủ 15 điểm được xét riêng từng nhà con, ăn thua chốt ngay theo điểm lúc đó, rồi vẫn được rút tiếp để đấu với người còn lại.
+- Nhà cái bốc ngẫu nhiên mỗi ván, không ai làm cái hai ván liền.
 
-Bài cào (`baicao/game.ts`):
+Bài cào (`baicao/game.ts`), chơi kiểu cào tố:
 
-- Cược và đổi nhà cái như Xì dách. Mỗi nhà con so riêng với nhà cái, bằng nút là hòa.
-- Ba lá J, Q, K bất kỳ (ba tây) lớn nhất, không phân hơn thua giữa các bộ ba tây. Ba lá cùng số không được tính riêng.
-- Mặc định một ăn một; có tùy chọn ba tây ăn ba, chín nút ăn đôi, nhà cái thắng cũng ăn theo mức đó.
-- Lật từng lá để nặn chỉ mình thấy; cả bàn thấy khi bấm Ngửa bài.
+- Mỗi người góp 10 tiền góc rồi được chia 3 lá. Một vòng cược: nhường, tố, theo hoặc úp, tố lại không giới hạn số lần. Mọi người theo bằng nhau thì lật bài, bài lớn nhất ăn cả hũ; mọi người úp hết thì người còn lại ăn mà không phải lật.
+- Sáp (ba lá cùng số) > liêng (ba lá liên tiếp, Q K A lớn nhất, A 2 3 nhỏ nhất) > ba tây > số nút. Bằng nhau thì chia đều, không so chất.
+- Hết chip thì tất tay, chỉ ăn phần hũ mình theo được. Phần cược dùng chung với Poker (`betting.ts`).
+- Lật từng lá để nặn chỉ mình thấy.
+- Người nói trước xoay vòng mỗi ván.
+
+Liêng (`lieng/game.ts`), dùng chung bàn và phần cược với Bài cào:
+
+- Mỗi người vào gà 10, chia 3 lá, một vòng tố. Sáp > liêng > ảnh > điểm (hàng đơn vị của tổng, cao nhất 9).
+- Khác Bài cào: người thắng ván trước được nói trước, và có tùy chọn so chất khi bằng nhau (lá lớn nhất trước, rồi rô > cơ > chuồn > bích). Tắt thì chia đều gà.
+
+Bầu cua (`baucua/game.ts`):
+
+- Mỗi ván một người làm cái, bốc ngẫu nhiên và không ai làm cái hai ván liền. Nhà con đặt tổng cộng 10–100 vào sáu ô trong thời gian một lượt, cả bàn thấy phỉnh ngay khi đặt.
+- Bàn tự chạy liên tục, không ai phải bấm: hết giờ đặt (15, 30 hoặc 60 giây, chọn ở phòng chờ) thì xóc 2,6 giây, mở bát, phát chip, 6 giây sau sang ván mới. Không có bảng thắng thua.
+- Đặt tới đâu tính tới đó, không đặt thì nghỉ ván đó. Ba ván liền không người thật nào đặt thì bàn tự nghỉ, về phòng chờ.
+- Bàn ăn xu: ai không đủ xu thì ngồi ngoài, những người còn lại chơi tiếp. Chủ phòng về phòng chờ được lúc đang phát chip.
+- Ba viên xúc xắc chỉ gieo lúc mở bát. Ô ra một, hai, ba con thì ăn một, hai, ba lần tiền đặt; không ra thì mất.
+
+Lô tô (`loto/game.ts`):
+
+- Tờ dò 9 hàng, 9 cột, mỗi hàng 5 số, từ 1 đến 90. Cứ 6 giây kêu một số, tùy chọn kêu nhanh là 3 giây; quanh quả bóng có đồng hồ đếm ngược tới số kế tiếp.
+- Người chơi tự dò. Kín một hàng thì hô "Kinh", ai hô trước thắng. Còn thiếu một số thì cả bàn thấy chữ "Đợi".
+- Tùy chọn máy dò giúp thì chỉ còn phải hô.
 
 Poker (`poker/game.ts`): hết chip thì ván sau được cấp lại 1.000.
 

@@ -28,7 +28,7 @@ export const STAKES = [50, 100, 500] as const
 /** Cần ít nhất chừng này xu để vào bàn của game tự đặt cược. */
 const BET_GAME_MIN = 100
 
-/** Game mà người chơi tự đặt cược trong ván (Xì dách, Bài cào, Poker). */
+/** Game mà người chơi tự đặt cược trong ván (Xì dách, Bài cào, Liêng, Poker, Bầu cua). */
 export const isBetGame = (game: GameId) => gameInfo(game).startingBank > 0
 export const minXu = (game: GameId, stake: number) => (isBetGame(game) ? BET_GAME_MIN : stake)
 
@@ -68,10 +68,10 @@ export const missionsOf = (day: number): Mission[] => MISSION_GROUPS.map((group)
 /**
  * Xu thay đổi của từng ghế ở bàn ăn xu, luôn cộng lại bằng 0. Không ai mất quá số xu đang có:
  * người thua thiếu xu thì những người thắng chia nhau phần thu được theo tỉ lệ.
+ * `winner` là người về nhất; ở Tiến lên người này có thể không phải người nhiều điểm nhất.
  */
-export function settleXu(game: GameId, scores: readonly number[], bank: readonly number[], stake: number): number[] {
+export function settleXu(game: GameId, scores: readonly number[], bank: readonly number[], stake: number, winner = scores.indexOf(Math.max(...scores))): number[] {
   let due = [...scores]
-  const winner = scores.indexOf(Math.max(...scores))
   if (!isBetGame(game)) {
     // Game tính ván: người thắng 1, còn lại 0. Mỗi người thua trả một mức cược.
     if (gameInfo(game).unit === 'ván') {

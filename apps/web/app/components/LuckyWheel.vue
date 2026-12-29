@@ -75,18 +75,34 @@ async function spin() {
 </template>
 
 <style scoped>
-.lucky { display: grid; gap: 18px; justify-items: center; }
-.wheel { width: min(100%, 300px); }
+.lucky { display: grid; gap: clamp(8px, 1.8dvh, 18px); justify-items: center; }
+.wheel { width: min(100%, 28dvh, 300px); }
 svg { display: block; width: 100%; filter: drop-shadow(0 8px 10px rgb(10 8 40 / 30%)); }
 .disc { transform-origin: 100px 100px; transition: transform cubic-bezier(0.15, 0.75, 0.15, 1); }
 text { font: 800 13px var(--body); text-anchor: middle; }
 .side { display: grid; gap: 12px; width: 100%; }
 .won { text-align: center; }
 .won b { color: var(--green); }
-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-caption { padding-bottom: 4px; font-weight: 700; text-align: left; }
-td { padding: 5px 0; border-top: 1px solid rgb(29 26 61 / 14%); }
+table { display: block; font-size: 15px; font-variant-numeric: tabular-nums; }
+caption { display: block; font-weight: 700; text-align: left; }
+/* Bốn hàng hai cột, đọc từ trên xuống. */
+tbody { display: grid; grid-auto-flow: column; grid-template: repeat(4, auto) / 1fr 1fr; column-gap: 20px; }
+tr { display: flex; justify-content: space-between; }
+tr { border-top: 1px solid rgb(29 26 61 / 14%); }
+td { padding: 3px 0; }
 td:last-child { text-align: right; }
+/* Điện thoại nhỏ: nút Quay đứng cạnh vòng quay, tỉ lệ ở dưới. */
+@media (max-width: 559px) and (max-height: 640px) {
+  .lucky { grid-template-columns: 150px minmax(0, 1fr); align-items: center; gap: 8px 14px; }
+  .wheel { width: 150px; grid-row: 1 / 3; }
+  .side { display: contents; }
+  .btn { width: 100%; }
+  .btn:first-child { grid-row: 1 / 3; }
+  table { grid-column: 1 / -1; width: 100%; }
+}
+@media (min-width: 560px) and (max-height: 500px) {
+  .wheel { width: min(100%, 54dvh); }
+}
 @media (min-width: 560px) {
   .lucky { grid-template-columns: minmax(0, 250px) minmax(0, 1fr); align-items: center; gap: 24px; }
 }

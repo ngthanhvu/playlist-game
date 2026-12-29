@@ -17,6 +17,8 @@ const props = defineProps<{
   bets?: (number | null)[]
   /** Lời lỗ thật của ván, khi điểm trên ghế đã trừ tiền cược từ trước (Poker). */
   gains?: number[]
+  /** Ghế về nhất: đội cúp, và pháo nổ ở nhân vật lúc vừa thắng. */
+  champions?: number[]
 }>()
 const emit = defineEmits<{ back: [] }>()
 
@@ -35,7 +37,7 @@ const opponents = computed(() =>
  * Màn dọc hẹp ngang nên bàn đông thì dồn sang hai bên nhiều hơn.
  */
 const AROUND: [number, number, number][] = [[0, 0, 0], [0, 1, 0], [1, 0, 1], [1, 1, 1], [1, 2, 1], [1, 3, 1], [2, 2, 2], [2, 3, 2], [2, 4, 2], [2, 5, 2]]
-const AROUND_TALL: Record<number, [number, number, number]> = { 5: [2, 1, 2], 8: [3, 2, 3], 9: [3, 3, 3] }
+const AROUND_TALL: Record<number, [number, number, number]> = { 5: [2, 1, 2], 7: [3, 1, 3], 8: [3, 2, 3], 9: [3, 3, 3] }
 const tallQuery = matchMedia('(max-width: 899px) and (min-height: 501px)')
 const tall = ref(tallQuery.matches)
 const onTall = () => (tall.value = tallQuery.matches)
@@ -93,22 +95,36 @@ watch(
     })
   },
 )
+
+// --- Ăn mừng người về nhất ---
+/** Mỗi trạng thái là một mảng mới, nên so bằng chữ; về nhất giữa ván rồi thì hết ván không nổ lại. */
+const crowned = computed(() => (props.champions?.length ? `${props.room.round}:${props.champions.join()}` : ''))
+const celebrate = () => props.champions?.forEach((seat, i) => cheer(root.value?.querySelector(`[data-member="${table.value.seats[seat]!.id}"]`), i * 0.25))
+watch(crowned, (now) => {
+  if (now) void nextTick(celebrate)
+})
+// Tới trắng ngay ván đầu thì bàn vừa mở ra đã có người thắng.
+onMounted(() => {
+  if (crowned.value && props.room.status === 'over') celebrate()
+})
 </script>
 
 <template>
-  <div ref="root" class="table" :class="[`n${opponents.length}`, opponents.length > 3 ? 'crowd' : 'few', `scene-${table.game}`]">
+  <div ref="root" class="table" :class="[`n${opponents.length}`, opponents.length > 3 ? 'crowd' : 'few', `scene-${table.game}`, { bets: ['poker', 'baicao', 'lieng'].includes(table.game) }]">
     <TableFelt v-if="table.game !== 'caro' && table.game !== 'oanquan'" />
     <div class="corner">
-      <NuxtLink to="/">Rời bàn</NuxtLink>
-      <span>Phòng {{ room.code }}</span>
+      <NuxtLink class="leave" to="/">Rời bàn</NuxtLink>
+      <div class="tools"><ChatButton /><slot name="tools" /></div>
+      <span class="where"><span><i>Phòng </i>{{ room.code }}</span><PingBars :id="me.id" number /></span>
       <span v-if="room.config.coins">{{ stakeText(room.config) }}</span>
     </div>
 
     <div class="opponents" :style="{ '--n': opponents.length }">
       <div v-for="side in sides" :key="side.name" class="side" :class="side.name">
         <SeatBadge
-          v-for="seat in side.seats"
+          v-for="(seat, i) in side.seats"
           :key="seat"
+          :style="{ '--off': (2 * i + 1) / side.seats.length - 1 }"
           :data-seat="seat"
           :seat="table.seats[seat]!"
           :unit="unit"
@@ -117,6 +133,7 @@ watch(
           :left="left(seat)"
           :note="notes?.[seat]"
           :dim="dim?.[seat]"
+          :champion="champions?.includes(seat)"
         >
           <slot name="seat" :seat="seat" />
           <template #bet><slot name="bet" :seat="seat" /></template>
@@ -128,7 +145,7 @@ watch(
 
     <section class="mine" :class="{ active: myTurn }" :data-seat="you">
       <div class="bar">
-        <p class="me" :class="{ turn: myTurn }" :style="{ '--left': left(you) }"><span class="face"><AvatarFace :avatar="me.avatar" /></span><span class="who"><strong>{{ me.name }}</strong> <b>{{ showScore(me.score, unit) }}</b></span></p>
+        <p class="me" :class="{ turn: myTurn }" :style="{ '--left': left(you) }"><span class="face" :data-member="me.id"><AvatarFace :avatar="me.avatar" /><WinnerCup v-if="champions?.includes(you)" /></span><span class="who"><strong>{{ me.name }}</strong> <b>{{ showScore(me.score, unit) }}</b></span></p>
         <p class="hint">
           <span role="status">{{ hint }}</span>
           <span v-if="mySeconds !== null" class="clock" :class="{ low: mySeconds <= 5 }">{{ mySeconds }}s</span>
@@ -158,7 +175,15 @@ watch(
     calc(20px + env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
 }
 .corner { display: flex; justify-content: space-between; gap: 12px; padding: 4px 4px 8px; }
-.corner a { color: var(--gold); font-weight: 600; }
+.corner { align-items: center; }
+.corner .leave { position: relative; min-height: 36px; padding: 0 12px; margin-block: -6px; }
+.corner .leave::after { content: ''; position: absolute; inset: -6px; }
+.corner > * { white-space: nowrap; }
+.where { display: flex; align-items: center; gap: 8px; }
+.where i { font-style: normal; }
+.tools { display: flex; gap: 10px; }
+/* Nút cao hơn dòng chữ, nhưng không đẩy bàn xuống. */
+.tools { margin-block: -6px; }
 
 /* Tối đa 3 đối thủ trên điện thoại: một hàng phía trên. */
 .opponents { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 8px; justify-items: center; }
@@ -172,6 +197,9 @@ watch(
 .face { position: relative; flex: none; }
 .face > * { position: relative; }
 .turn .face::before { content: ''; position: absolute; inset: -5px; border-radius: 50%; background: conic-gradient(var(--gold) calc(var(--left) * 360deg), rgb(255 255 255 / 25%) 0); transition: --left 1s linear; }
+/* Cúp của người về nhất, đội lệch trên đầu nhân vật. */
+.face > .winner-cup { position: absolute; top: -9px; left: -9px; width: max(22px, calc(var(--avatar) * 0.52)); rotate: -16deg; animation: crown 0.55s cubic-bezier(0.3, 1.9, 0.5, 1); }
+@keyframes crown { from { transform: translateY(-26px) scale(0); } }
 .me b { font-weight: 600; color: var(--gold); }
 .who { overflow: hidden; text-overflow: ellipsis; }
 .hint { grid-column: 1 / -1; grid-row: 1; min-height: 24px; text-align: center; font-weight: 600; }
@@ -188,14 +216,15 @@ watch(
 .crowd { grid-template-columns: 74px minmax(0, 1fr) 74px; column-gap: 6px; }
 .crowd .corner, .crowd .mine { grid-column: 1 / -1; }
 .crowd .opponents { display: contents; }
-.crowd .side { display: flex; justify-content: center; gap: 6px; min-width: 0; min-height: 0; }
+/* Chỗ trống chia đều giữa các ghế; `gap` chỉ là khoảng cách ít nhất. */
+.crowd .side { display: flex; justify-content: space-evenly; gap: 6px; min-width: 0; min-height: 0; }
 .crowd .left { grid-area: 2 / 1 / 4 / 2; flex-direction: column-reverse; }
 .crowd .right { grid-area: 2 / 3 / 4 / 4; flex-direction: column; }
 .crowd .across { grid-area: 2 / 2; }
 .crowd .center { grid-area: 3 / 2; }
 .crowd .mine { grid-row: 4; }
 .crowd .side :deep(.box) { flex: none; }
-.crowd .across :deep(.seat) { flex: 0 1 100px; }
+.crowd .across :deep(.seat) { flex: 0 1 92px; }
 
 /* Màn nhỏ: ghế gọn lại, đang nghĩ thì hiện thay dòng điểm. */
 @media (max-width: 899px), (max-height: 500px) {
@@ -207,9 +236,39 @@ watch(
 }
 @media (max-width: 599px) {
   .hint { font-size: 14px; }
-  .crowd .side { gap: 3px; }
+  /* Hẹp thì cắt bớt tên, giữ điểm, chứ không xuống dòng. */
+  .who { display: flex; gap: 5px; white-space: nowrap; }
+  .who strong { overflow: hidden; min-width: 0; text-overflow: ellipsis; }
+  /* Bàn ăn xu có thêm mức cược, vẫn phải vừa một dòng. */
+  .corner:has(> .where + span) { gap: 8px; font-size: 13px; }
+  .corner:has(> .where + span) .leave { padding: 0 8px; }
+  .crowd .side { gap: 5px; }
+  .crowd .across :deep(.seat) { flex-basis: 82px; }
+  .n3 :deep(.box) { width: min(100%, 102px); }
   .crowd :deep(.seat) { gap: 2px; }
   .crowd :deep(.note) { line-height: 1.15; }
+}
+/* Điện thoại hẹp nhất: mã phòng vẫn vừa dòng trên cùng. */
+@media (max-width: 359px) {
+  .corner { gap: 8px; font-size: 13px; }
+  .corner .leave { padding: 0 8px; }
+}
+/* Ping nằm dưới mã phòng, không làm bàn thấp xuống. */
+@media (max-width: 599px) {
+  .where { flex-direction: column; align-items: end; gap: 0; margin-block: -6px; font-size: 14px; line-height: 1.25; }
+  .where :deep(b) { text-align: right; }
+}
+/* Máy hẹp nhất không đủ chỗ cho cả mức cược lẫn số ms. */
+@media (max-width: 359px) {
+  .corner:has(> .where + span) .where :deep(b) { display: none; }
+}
+/* Có thêm mức cược thì mức cược nằm dưới, ping về cạnh mã phòng. */
+@media (max-width: 599px) {
+  .corner:has(> .where + span) { display: grid; grid-template-columns: auto 1fr auto; font-size: 12px; line-height: 1.25; }
+  .corner:has(> .where + span) > :is(.leave, .tools) { grid-row: 1 / 3; }
+  .corner:has(> .where + span) > span { grid-column: 3; margin-block: -4px; font-size: inherit; text-align: right; }
+  .corner:has(> .where + span) > .where { flex-direction: row; justify-content: end; align-items: center; gap: 6px; }
+  .corner:has(> .where + span) .where :deep(b) { font-size: inherit; }
 }
 @media (max-width: 599px) and (max-height: 740px) {
   .few :deep(.seat) { --avatar: 34px; gap: 6px; }
@@ -219,7 +278,7 @@ watch(
   .crowd:is(.n7, .n8, .n9) :deep(.box) { padding-block: 2px; }
 }
 @media (min-width: 600px) {
-  .bar { grid-template-columns: 1fr auto 1fr; width: min(100%, 980px); margin-inline: auto; }
+  .bar { grid-template-columns: 1fr auto 1fr; width: min(100%, 1120px); margin-inline: auto; }
   .hint { grid-column: 2; }
 }
 /* Máy tính bảng đứng */
@@ -232,7 +291,18 @@ watch(
 /* Điện thoại ngang: thấp, nên thu gọn mọi thứ. */
 @media (min-width: 600px) and (max-height: 500px) {
   .table { padding-block: 16px; grid-template-rows: auto 1fr auto; }
-  .table .corner { grid-area: auto; position: absolute; top: 14px; left: max(12px, env(safe-area-inset-left)); display: grid; gap: 0; z-index: 1; font-size: 13px; padding: 4px 0 0; }
+  .table .corner { grid-area: auto; position: absolute; top: 8px; left: max(12px, env(safe-area-inset-left)); display: grid; column-gap: 10px; row-gap: 0; z-index: 1; font-size: 13px; line-height: 1.3; padding: 0; }
+  .corner .leave { min-height: 24px; margin: 0 0 2px; padding: 0 8px; border-radius: 9px; }
+  .tools { grid-area: 1 / 2 / 3 / 3; align-self: center; gap: 6px; margin: 0; }
+  /* Góc bàn hẹp: bỏ chữ "Phòng" và "ms" để cả hàng không rộng hơn nút Rời bàn. */
+  .where { justify-content: space-between; gap: 4px; font-size: 12px; line-height: 17px; }
+  .where :deep(i) { display: none; }
+  .where :deep(b) { min-width: 0; font-size: 12px; }
+  .where :deep(.ping) { gap: 3px; }
+  .where :deep(svg) { width: 14px; }
+  /* Mức cược dài hơn nút Rời bàn: cho tràn sang dưới nút chat, đừng đẩy nút chat vào ghế. */
+  .where + span { grid-column: 1 / -1; width: 0; }
+  .tools > :deep(button), .tools > :slotted(button) { min-width: 34px; height: 34px; padding: 0 5px; }
   .me { --avatar: 34px; }
   .center { gap: 4px; }
   .bar { margin-bottom: 14px; }
@@ -241,7 +311,10 @@ watch(
   .actions :deep(.btn) { min-height: 44px; padding: 0 16px; white-space: nowrap; }
 
   /* Chữ nằm cạnh nhân vật, bài nằm cạnh khung. */
-  .few .opponents { width: calc(100% - 104px); margin-left: 104px; gap: 6px; }
+  .few { --corner: 138px; }
+  /* Tiến lên có thêm nút xếp hạng. */
+  .few.scene-tienlen { --corner: 176px; }
+  .few .opponents { width: calc(100% - var(--corner)); margin-left: var(--corner); gap: 6px; }
   .few :deep(.seat) { --avatar: 34px; --mini: 26px; flex-direction: row; justify-content: center; gap: 6px; font-size: 14px; line-height: 1.2; }
   .few :deep(.box) { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 6px; flex: 0 0 122px; padding: 3px 5px; }
   .few :deep(.seat) { --line: 0px; }
@@ -249,7 +322,7 @@ watch(
 
   .crowd { grid-template-columns: auto minmax(0, 1fr) auto; }
   .crowd .left { grid-area: 1 / 1 / 3 / 2; padding-top: 40px; }
-  .crowd .right { grid-area: 1 / 3 / 3 / 4; }
+  .crowd .right { grid-area: 1 / 3 / 3 / 4; padding-top: 40px; }
   .crowd .across { grid-area: 1 / 2; }
   .crowd .center { grid-area: 2 / 2; }
   .crowd .mine { grid-row: 3; }
@@ -261,12 +334,15 @@ watch(
 /* Máy tính: luôn ngồi quanh bàn, bài nằm về phía giữa bàn. Hai cột bên bằng nhau nên giữa bàn ở đúng giữa. */
 @media (min-width: 900px) and (min-height: 501px) {
   .table { padding: 28px max(28px, (100vw - 1500px) / 2); grid-template-rows: auto 1fr auto; grid-template-columns: minmax(min-content, 1fr) auto minmax(min-content, 1fr); column-gap: 16px; }
-  .table .corner { grid-area: auto; position: absolute; top: 28px; left: 28px; display: grid; gap: 2px; padding: 0; z-index: 1; }
+  .table .corner { grid-area: auto; position: absolute; top: 28px; left: 28px; display: grid; gap: 2px 14px; padding: 0; z-index: 1; }
+  .corner .leave { min-height: 34px; margin: 0; }
+  .tools { grid-area: 1 / 2 / 3 / 3; align-self: center; margin: 0; }
+  .tools > :deep(button), .tools > :slotted(button) { min-width: 46px; height: 44px; }
   .opponents { display: contents; }
-  .table .side { display: flex; justify-content: center; gap: clamp(10px, 3vh, 36px); }
+  .table .side { display: flex; justify-content: center; gap: 10px; }
   .table .left { grid-area: 1 / 1 / 3 / 2; flex-direction: column-reverse; align-items: start; }
   .table .right { grid-area: 1 / 3 / 3 / 4; flex-direction: column; align-items: end; }
-  .table .across { grid-area: 1 / 2; gap: clamp(6px, 1.2vw, 22px); }
+  .table .across { grid-area: 1 / 2; }
   .table .center { grid-area: 2 / 2; }
   .table .mine { grid-area: 3 / 1 / 4 / 4; }
   .side :deep(.seat) { flex-direction: row; gap: 12px; width: auto; }
@@ -277,19 +353,50 @@ watch(
   .few .across :deep(.seat) { display: grid; grid-template-columns: 1fr auto 1fr; justify-items: start; }
   .few .across :deep(.box) { grid-column: 2; }
 
+  /* Hai cột bên cố định, phần còn lại là của hàng đối diện để ngồi giãn ra. */
+  .crowd.table { grid-template-columns: clamp(190px, 18vw, 270px) minmax(0, 1fr) clamp(190px, 18vw, 270px); }
+  .crowd.table .side { justify-content: space-evenly; }
+  .crowd.table .across { justify-content: space-around; gap: 4px; }
+  .crowd .side :deep(.seat) { max-width: 100%; }
   .crowd :deep(.seat) { --avatar: 50px; --mini: 38px; }
   .crowd .side :deep(.box) { width: clamp(112px, 11vw, 140px); }
-  .crowd .across :deep(.seat) { flex: none; width: clamp(82px, 9.4vw, 132px); flex-direction: column; gap: 8px; }
+  .crowd .across :deep(.seat) { flex: 0 1 auto; width: clamp(82px, 9.4vw, 132px); flex-direction: column; gap: 8px; }
   .crowd .across :deep(.box) { width: 100%; }
 }
-/* Laptop màn thấp: ghế thấp lại, cột trái chừa chỗ cho mã phòng. */
+/* Bàn đông thì hàng ghế đối diện sát góc bàn hơn. */
+@media (min-width: 900px) and (max-width: 1199px) and (min-height: 501px) {
+  .where { gap: 6px; }
+  .where i { display: none; }
+}
+/* Laptop màn thấp: ghế thấp lại, cột trái chừa chỗ cho mã phòng, cột phải theo cho cân. */
 @media (min-width: 900px) and (min-height: 501px) and (max-height: 759px) {
   .crowd :deep(.seat) { --avatar: 38px; --mini: 32px; line-height: 1.25; }
   .crowd :deep(.box) { gap: 1px; padding-block: 5px 3px; }
-  .crowd .left { padding-top: 48px; }
+  .crowd :is(.left, .right) { padding-top: 48px; }
 }
-/* Đủ cao thì hàng đối diện cong theo mép bàn. */
+/* Hàng đối diện cong theo mép bàn: càng xa giữa càng thấp xuống. */
 @media (min-width: 900px) and (min-height: 760px) {
-  .crowd .across :deep(.seat:is(:first-child, :last-child):not(:nth-child(1):nth-last-child(2), :nth-child(2):last-child)) { margin-top: 30px; }
+  .crowd .across :deep(.seat) { margin-top: calc(var(--off) * var(--off) * 6vh); }
+}
+
+/* Poker, Bài cào và Liêng có ba nút cược và bảng tố. */
+@media (max-width: 599px) {
+  /* Ba nút cần cả hàng. */
+  .bets .bar { grid-template-columns: minmax(0, 1fr); justify-items: center; margin-bottom: 14px; }
+  .bets .me { grid-row: 2; }
+  .bets .actions { justify-content: center; }
+  .crowd.bets .actions { min-height: 52px; }
+}
+@media (max-width: 599px) and (max-height: 740px) {
+  .bets .me { --avatar: 28px; }
+  /* Bảng tố cao thêm hai hàng: tạm cất tên mình. */
+  .few.bets .bar:has(.raise) .me { display: none; }
+}
+@media (min-width: 600px) and (max-width: 1000px) {
+  .bets .actions { flex-wrap: nowrap; }
+}
+/* Bàn đông trên màn nhỏ: đã có tiền cược thì khỏi ghi thêm Theo, Blind. */
+@media (max-width: 899px), (max-height: 500px) {
+  .crowd.bets :deep(.box:has(.has-bet) .state) { display: none; }
 }
 </style>

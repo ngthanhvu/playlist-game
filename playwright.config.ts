@@ -16,7 +16,7 @@ export default defineConfig({
   webServer: url
     ? undefined
     : [
-        { command: 'pnpm --filter @game/server start', url: 'http://localhost:2567/health', env: { BOT_DELAY_MS: '100', PAUSE_SCALE: '0.2', DATA_FILE: ':memory:', MAX_REGISTERS: '1000' } },
+        { command: 'pnpm --filter @game/server start', url: 'http://localhost:2567/health', env: { BOT_DELAY_MS: '100', PAUSE_SCALE: '0.2', NEXT_ROUND_MS: '60000', TARGET_SCALE: '0.4', DATA_FILE: ':memory:', MAX_REGISTERS: '1000' } },
         { command: 'pnpm --filter @game/web dev', url: 'http://localhost:3100', timeout: 60_000 },
       ],
 })

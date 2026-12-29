@@ -1,12 +1,15 @@
 import { expect, test } from '@playwright/test'
-import { addBots, createRoom, dealAgain, outside, playRound, playTienLen, start } from './helpers'
+import { arrangeHand, cardLabel } from '../packages/game-core/src/index'
+import { addBots, createRoom, dealAgain, outside, playRound, playTienLen, start, toCard } from './helpers'
 
 test('chơi trọn ván với 3 bot rồi chia ván mới', async ({ page }, info) => {
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
 
   await page.goto('/')
-  await page.getByRole('radio', { name: 'Mèo mướp' }).check({ force: true })
+  await page.getByRole('button', { name: /Đổi nhân vật/ }).click()
+  await page.getByRole('radio', { name: 'Mèo mướp' }).click()
+  await expect(page.getByRole('button', { name: 'Đổi nhân vật, đang chọn Mèo mướp' })).toBeVisible()
   await page.waitForTimeout(200)
   await page.screenshot({ path: info.outputPath('sanh.png'), fullPage: true })
   await createRoom(page)
@@ -31,7 +34,7 @@ test('mọi thứ nằm gọn trong màn hình', async ({ page }) => {
     await start(page)
     await expect(page.locator('.hand button').first()).toBeVisible()
     expect(await outside(page)).toEqual([])
-    // Ba nút cùng một hàng, dù câu nhắc dài tới đâu.
+    // Các nút cùng một hàng, dù câu nhắc dài tới đâu.
     for (const hint of [null, 'Tới lượt bạn. Đánh bộ có 10♠']) {
       if (hint) await page.locator('.hint [role=status]').evaluate((el, text) => (el.textContent = text), hint)
       const rows = await page.locator('.actions .btn').evaluateAll((all) => new Set(all.map((el) => el.getBoundingClientRect().top)).size)
@@ -43,6 +46,78 @@ test('mọi thứ nằm gọn trong màn hình', async ({ page }) => {
     // Tay bài nằm sát mép dưới, không chừa khoảng trống thừa.
     const gap = await page.locator('.hand').evaluate((el) => innerHeight - el.getBoundingClientRect().bottom)
     expect(gap).toBeLessThan(40)
+  }
+})
+
+test('bấm Xếp bài thì gom thành bộ, bấm nữa thì về như cũ', async ({ page }, info) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await createRoom(page, 'Nguyễn Văn Tèo Em')
+  await addBots(page, 3)
+  await start(page)
+  await page.locator('.mine.active, [role=dialog]').first().waitFor()
+  if (await page.getByRole('dialog').isVisible()) await dealAgain(page)
+  // Chờ tới lượt mình: tay bài không đổi trong lúc kiểm tra.
+  await page.locator('.mine.active').waitFor()
+  const cards = () => page.locator('.hand button').evaluateAll((all) => all.map((card) => card.ariaLabel!))
+  const sorted = await cards()
+  const button = page.getByRole('button', { name: 'Xếp bài' })
+  await button.click()
+  await expect(button).toHaveAttribute('aria-pressed', 'true')
+  const wanted = arrangeHand(sorted.map(toCard)).flat().map(cardLabel)
+  expect(await cards()).toEqual(wanted)
+  expect(await outside(page)).toEqual([])
+  await page.screenshot({ path: info.outputPath('xep-bai.png') })
+  // Màn nhỏ nhất vẫn đủ chỗ cho bốn nút.
+  if (info.project.name === 'dien-thoai-doc') {
+    await page.setViewportSize({ width: 320, height: 568 })
+    const rows = await page.locator('.actions .btn').evaluateAll((all) => new Set(all.map((el) => el.getBoundingClientRect().top)).size)
+    expect(rows).toBe(1)
+    const clipped = await page.locator('.actions .btn').evaluateAll((all) => all.filter((el) => el.scrollWidth > el.clientWidth).length)
+    expect(clipped).toBe(0)
+    await page.screenshot({ path: info.outputPath('xep-bai-320.png') })
+  }
+  await page.keyboard.press('x')
+  expect(await cards()).toEqual(sorted)
+})
+
+test('điện thoại nhỏ: bài giữa bàn không đè lên ghế và câu nhắc', async ({ page }, info) => {
+  test.skip(info.project.name !== 'dien-thoai-doc')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await createRoom(page, 'Nguyễn Văn Tèo Em')
+  await addBots(page, 3)
+  await start(page)
+  // Có bài trên bàn và tới lượt mình; mình đi đầu thì đánh một bộ rồi chờ vòng lại.
+  const ready = page.locator('.table:has(.mine.active):has(.pile)')
+  for (let i = 0; i < 8 && !(await ready.isVisible()); i++) {
+    await page.locator('.mine.active, [role=dialog]').first().waitFor()
+    if (await page.getByRole('dialog').isVisible()) await dealAgain(page)
+    else if (!(await ready.isVisible())) {
+      await page.getByRole('button', { name: 'Gợi ý' }).click()
+      await page.getByRole('button', { name: /^Đánh/ }).click()
+      await expect(page.locator('.pile')).toBeVisible()
+    }
+  }
+  await expect(ready).toBeVisible()
+  for (const [width, height] of [[320, 568], [375, 553], [360, 640], [375, 667], [412, 700]] as const) {
+    await page.setViewportSize({ width, height })
+    expect(await outside(page), `${width}×${height}`).toEqual([])
+    await page.screenshot({ path: info.outputPath(`nho-${width}x${height}.png`) })
+  }
+  // Câu chặt bài dài nhất có thể gặp, trên bàn ăn xu.
+  await page.locator('.played p').evaluate((el) => {
+    el.classList.add('chop')
+    el.textContent = 'Sáu Lèo chặt Nguyễn Văn Tèo! +20.000 xu'
+  })
+  await page.locator('.corner').evaluate((el) => {
+    const stake = el.querySelector(':scope > span')!.cloneNode() as HTMLElement
+    stake.className = 'stake'
+    stake.textContent = 'cược 500 xu/điểm'
+    el.append(stake)
+  })
+  for (const [width, height] of [[320, 568], [375, 553], [360, 640], [375, 667], [412, 700]] as const) {
+    await page.setViewportSize({ width, height })
+    await page.screenshot({ path: info.outputPath(`chat-${width}x${height}.png`) })
+    expect.soft(await outside(page), `chặt ${width}×${height}`).toEqual([])
   }
 })
 

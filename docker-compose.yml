@@ -16,6 +16,9 @@ services:
     build: { context: ., target: web }
     init: true
     restart: unless-stopped
+    environment:
+      # Để thẻ xem trước của link mời ghi được ai rủ, chơi gì.
+      GAME_SERVER: http://server:2567
 
   caddy:
     image: caddy:2-alpine

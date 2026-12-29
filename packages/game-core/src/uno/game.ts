@@ -287,5 +287,5 @@ export const uno = {
   /** Người hết bài trước được một ván thắng. */
   scores: (state) => state.hands.map((_, seat) => (seat === state.winner ? 1 : 0)),
 
-  carry: (state) => ({ lead: state.winner!, streak: 0 }),
+  carry: (state) => ({ lead: state.winner! }),
 } satisfies Game<UnoState, UnoMove, UnoView>

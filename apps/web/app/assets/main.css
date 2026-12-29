@@ -28,7 +28,10 @@
 .scene-uno { --sky-a: #7a3fd0; --sky-b: #2a1160; --rail: #fffaf0; }
 .scene-xidach { --sky-a: #7c2350; --sky-b: #260b2b; --felt-a: #2765b5; --felt-b: #143a78; --rail: #e0a93f; }
 .scene-baicao { --sky-a: #1f6f78; --sky-b: #0b2a3a; --felt-a: #b95f1d; --felt-b: #7c360e; --rail: #4b2312; }
+.scene-lieng { --sky-a: #8a3b2f; --sky-b: #2c0f1f; --felt-a: #12716e; --felt-b: #083f44; --rail: #c98b3a; }
 .scene-poker { --sky-a: #3d4a86; --sky-b: #141a3a; --felt-a: #1a8259; --felt-b: #0b4f38; --rail: #6b3a22; }
+.scene-baucua { --sky-a: #c4452f; --sky-b: #5a1230; --felt-a: #e0a02e; --felt-b: #a8641a; --rail: #7a1f22; }
+.scene-loto { --sky-a: #2f7d5b; --sky-b: #0f3140; --felt-a: #d8577a; --felt-b: #8f2350; --rail: #ffd98a; }
 .scene-caro { --sky-a: #3f8bbd; --sky-b: #17446f; }
 .scene-oanquan { --sky-a: #e58a4e; --sky-b: #7b2b55; }
 
@@ -74,11 +77,24 @@ button:disabled { cursor: not-allowed; }
 .btn.hot { --side: var(--red-deep); background: var(--red); color: #fff; }
 .btn.hot:hover:not(:disabled) { background: #ee4460; }
 .sheet .btn:disabled { color: var(--ink-soft); }
+/* Nút phụ: thấp hơn, đứng cạnh nút chính. */
+.btn.small { min-height: 44px; padding: 0 14px; border-radius: 12px; font-size: 15px; }
+a.btn { display: inline-grid; place-items: center; text-align: center; text-decoration: none; }
+.sheet .btn.plain { background: #ece7fb; }
+.sheet .btn.plain:hover:not(:disabled) { background: #ddd4f7; }
+/* Nút đi ra ở góc, nằm trên nền trời. */
+.leave { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 14px; border: 0; border-radius: 12px; background: var(--night); color: var(--gold); box-shadow: 0 0 0 2px rgb(255 255 255 / 16%); font-weight: 700; text-decoration: none; white-space: nowrap; transition: transform 0.08s; }
+.leave:hover { box-shadow: 0 0 0 2px var(--gold); }
+.leave:active { transform: translateY(2px); }
 
 /* Tờ giấy trắng ngà để đặt chữ và ô nhập. */
 .sheet { border-radius: 22px; background: var(--paper); color: var(--ink); box-shadow: 0 18px 40px rgb(10 8 40 / 38%); }
 .field { display: grid; gap: 6px; min-width: 0; font-weight: 600; text-align: left; }
 .field input { width: 100%; min-height: 52px; padding: 0 14px; border: 2px solid #cfc8e6; border-radius: 14px; background: #fff; font-size: 18px; }
+/* Nhãn nằm trong ô cho đỡ tốn chỗ. */
+.field.inset { position: relative; }
+.field.inset > span { position: absolute; top: 5px; left: 16px; color: var(--ink-soft); font-size: 13px; line-height: 1.4; }
+.field.inset input { min-height: 54px; padding-top: 18px; }
 .field input:focus { border-color: var(--ink); outline: none; box-shadow: 0 0 0 3px rgb(255 197 61 / 60%); }
 
 /* Phỉnh cược, mỗi mức một màu. */
@@ -115,6 +131,7 @@ button:disabled { cursor: not-allowed; }
 .fx-stone { width: 16px; height: 15px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, #c9c0ad 70%); box-shadow: 0 3px 4px rgb(0 0 0 / 35%); }
 .fx-card { width: 40px; height: 57px; background: var(--card-back) center / 100% 100%; }
 .fx-paper { width: 10px; height: 16px; border-radius: 2px; }
+.fx-spark { width: 16px; height: 6px; border-radius: 99px; }
 .fx-score { font: 400 30px/1 var(--display); color: #fff; -webkit-text-stroke: 5px var(--ink); paint-order: stroke fill; white-space: nowrap; }
 .fx-score.up { color: var(--gold); }
 .fx-stamp { font: 400 clamp(46px, 13vw, 120px)/1.25 var(--display); color: var(--gold); -webkit-text-stroke: 14px var(--red-deep); paint-order: stroke fill; white-space: nowrap; }

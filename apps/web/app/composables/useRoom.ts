@@ -3,9 +3,13 @@ import {
   CLOSE_REMOVED,
   CLOSE_REPLACED,
   JOIN_ERROR,
+  MAX_PING,
+  PING_EVERY_MS,
   ROOM_NAME,
+  type ChatLine,
   type ClientMessages,
   type GameId,
+  type Pings,
   type RoomListing,
   type RoomView,
   type ServerMessages,
@@ -37,7 +41,11 @@ type Status = 'connecting' | 'joined' | 'reconnecting' | 'password' | 'account' 
 const RETRY_MS = [500, 1000, 2000, 4000]
 const GIVE_UP_MS = 5 * 60_000
 
-export function useRoom(code: string) {
+/** Số câu chat giữ trên màn hình. */
+const MAX_LINES = 100
+
+/** `onSaid` được gọi với mỗi câu vừa nói, không gọi với lịch sử. */
+export function useRoom(code: string, onSaid: (line: ChatLine) => void) {
   const { name, key, avatar } = usePlayer()
   const view = shallowRef<RoomView | null>(null)
   const status = ref<Status>('connecting')
@@ -45,6 +53,9 @@ export function useRoom(code: string) {
   const reason = ref('')
   /** Thông báo ngắn khi server từ chối một yêu cầu. */
   const notice = ref('')
+  const lines = shallowRef<ChatLine[]>([])
+  /** Ping của cả phòng; của mình thì lấy số vừa đo, khỏi chờ server báo lại. */
+  const pings = shallowRef<Pings>({})
   let room: Room | null = null
   let password = ''
   let left = false
@@ -59,13 +70,21 @@ export function useRoom(code: string) {
     joined.reconnection.enabled = false
     joined.onMessage('room', (message: ServerMessages['room']) => {
       view.value = message
+      const first = status.value !== 'joined'
       status.value = 'joined'
       attempts = 0
+      if (first) measure()
     })
     joined.onMessage('rejected', ({ message }: ServerMessages['rejected']) => {
       notice.value = message
       clearTimeout(noticeTimer)
       noticeTimer = setTimeout(() => (notice.value = ''), 3500)
+    })
+    joined.onMessage('pings', (message: ServerMessages['pings']) => (pings.value = message))
+    joined.onMessage('chat', (history: ServerMessages['chat']) => (lines.value = history))
+    joined.onMessage('said', (line: ServerMessages['said']) => {
+      lines.value = [...lines.value, line].slice(-MAX_LINES)
+      onSaid(line)
     })
     joined.onLeave((closeCode) => {
       if (left || room !== joined) return
@@ -75,11 +94,34 @@ export function useRoom(code: string) {
       else {
         lostAt = Date.now()
         status.value = 'reconnecting'
+        pings.value = {}
         void connect()
       }
     })
     joined.send('ready')
   }
+
+  /** Lần đo đang chờ server trả lời; SDK chỉ giữ được một lần. */
+  let asked: { room: Room; at: number } | null = null
+  function measure() {
+    if (!room || !view.value) return
+    const show = (ms: number) => {
+      pings.value = { ...pings.value, [view.value!.you]: ms }
+      room?.send('ping', ms satisfies ClientMessages['ping'])
+    }
+    if (asked?.room === room) {
+      // Lần trước mãi chưa về: báo chậm hết cỡ, chờ tiếp chứ không đo chồng lên.
+      if (performance.now() - asked.at >= MAX_PING - 100) show(MAX_PING)
+      return
+    }
+    const now = { room, at: performance.now() }
+    asked = now
+    room.ping((ms) => {
+      if (asked === now) asked = null
+      if (room === now.room) show(Math.min(MAX_PING, ms))
+    })
+  }
+  let pingTimer: ReturnType<typeof setInterval> | undefined
 
   function stop(why: string) {
     reason.value = why
@@ -124,11 +166,13 @@ export function useRoom(code: string) {
   }
 
   onMounted(() => {
+    pingTimer = setInterval(measure, PING_EVERY_MS)
     addEventListener('online', wake)
     document.addEventListener('visibilitychange', wake)
   })
   onBeforeUnmount(() => {
     left = true
+    clearInterval(pingTimer)
     clearTimeout(retryTimer)
     clearTimeout(noticeTimer)
     removeEventListener('online', wake)
@@ -141,6 +185,8 @@ export function useRoom(code: string) {
     status,
     reason,
     notice,
+    lines,
+    pings,
     join(withPassword = '') {
       password = withPassword
       status.value = 'connecting'

@@ -64,6 +64,10 @@ const label = (owner: number | null, cell: number) =>
 // --- Kết quả ---
 
 const showResult = useDelayedResult(() => game.value.result !== null, 1600)
+const champions = computed(() => {
+  const winner = game.value.result?.winner ?? null
+  return winner === null ? [] : [winner]
+})
 
 /** Hai đầu của nét gạch qua hàng thắng, tính theo ô. */
 const strike = computed(() => {
@@ -84,7 +88,7 @@ const rows = computed(() =>
 
 <template>
   <div>
-    <TableFrame class="caro" :room="room" :you="game.you" :active="active" :hint="hint" @back="emit('back')">
+    <TableFrame class="caro" :room="room" :you="game.you" :active="active" :hint="hint" :champions="champions" @back="emit('back')">
       <template #seat="{ seat }"><span class="side-mark"><CaroMark :x="isX(seat)" /></span></template>
 
       <template #center>
@@ -105,17 +109,14 @@ const rows = computed(() =>
       </template>
 
       <template #actions>
-        <button v-if="game.result" class="btn" @click="showResult = true">Xem kết quả</button>
-        <button v-else-if="picked !== null" class="btn" @click="place(picked)">Đánh</button>
+        <button v-if="picked !== null" class="btn" @click="place(picked)">Đánh</button>
       </template>
     </TableFrame>
 
     <ResultPanel
-      v-if="game.result && showResult" :room="room" :you="game.you" :title="title" :rows="rows" again="Ván mới"
+      v-if="game.result && showResult" :room="room" :you="game.you" :title="title" :rows="rows" :champions="champions" again="Ván mới"
       @start="emit('start')" @lobby="emit('lobby')"
-    >
-      <button class="look" @click="showResult = false">Xem lại bàn cờ</button>
-    </ResultPanel>
+    />
   </div>
 </template>
 
@@ -151,7 +152,6 @@ const rows = computed(() =>
 @media (hover: hover) {
   .playable .cell[aria-disabled='false']:hover { background: #e3eefb; }
 }
-.look { min-height: 44px; padding: 0; border: 0; background: none; color: var(--green-deep); font-weight: 600; text-decoration: underline; }
 
 /* Điện thoại dọc: thanh dưới gọn lại, nhường chỗ cho bàn cờ. */
 @media (max-width: 899px) and (min-height: 501px) {

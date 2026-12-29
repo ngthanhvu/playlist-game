@@ -12,7 +12,7 @@ async function readBoard(page: Page) {
   return { count: x.length + o.length, moves: x.flatMap((cell, i) => (i < o.length ? [cell, o[i]!] : [cell])) }
 }
 
-test('Ca rô: chơi hết ván với bot, xem lại bàn cờ, ván sau đổi người đi trước', async ({ page }, info) => {
+test('Ca rô: chơi hết ván với bot, ván sau đổi người đi trước', async ({ page }, info) => {
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
   const touch = info.project.use.hasTouch === true
@@ -54,14 +54,15 @@ test('Ca rô: chơi hết ván với bot, xem lại bàn cờ, ván sau đổi n
 
   await page.screenshot({ path: info.outputPath('caro-ket-qua.png') })
   await expect(page.getByRole('button', { name: 'Ván mới' })).toBeInViewport({ ratio: 1 })
-  await page.getByRole('button', { name: 'Xem lại bàn cờ' }).click()
-  await expect(page.getByRole('dialog')).toBeHidden()
-  await page.screenshot({ path: info.outputPath('caro-xem-lai.png') })
+  // Màn rộng thì thẻ kết quả nằm cạnh bàn cờ, không che hàng thắng.
+  if (info.project.name !== 'dien-thoai-doc') {
+    const board = (await page.locator('.board').boundingBox())!
+    expect((await page.getByRole('dialog').boundingBox())!.x).toBeGreaterThanOrEqual(board.x + board.width - 1)
+  }
   // Mọi ô vuông và bằng nhau, dù có quân hay không.
   const sizes = await page.locator('.cell').evaluateAll((cells) => cells.flatMap((cell) => [cell.clientWidth, cell.clientHeight]))
   expect(Math.max(...sizes) - Math.min(...sizes)).toBeLessThanOrEqual(2)
   expect(await outside(page)).toEqual([])
-  await page.getByRole('button', { name: 'Xem kết quả' }).click()
   await page.getByRole('button', { name: 'Ván mới' }).click()
   await expect(page.getByText(/cầm O/)).toBeVisible()
   expect(errors).toEqual([])

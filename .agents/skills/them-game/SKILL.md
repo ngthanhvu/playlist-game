@@ -12,6 +12,7 @@ Chốt luật trước khi viết: số người, thứ tự lượt, cách tín
 | Kiểu | Mẫu |
 | --- | --- |
 | Cờ 2 người, mọi thứ công khai | `caro` |
+| Cả bàn chung một đồng hồ, tự chạy từ ván này sang ván khác | `baucua` (`tickMs`, `nextMs`) |
 | Nước đi cần chiếu lại từng bước | `oanquan` (`pauseMs`) |
 | Đánh bài trên tay | `tienlen`, `uno` |
 | Nhiều người quyết định cùng lúc, có nhà cái | `xidach` |
@@ -22,7 +23,7 @@ Chốt luật trước khi viết: số người, thứ tự lượt, cách tín
 1. **Luật**: `packages/game-core/src/<id>/game.ts`, kết thúc bằng `satisfies Game<State, Move, View>`, rồi export ở `src/index.ts`.
    - `Move` là union có `type`. View có `you`, `turn` (`null` khi hết ván) và `result` (`null` khi chưa hết).
    - `setup` ném `RangeError` khi sai số người. `lead` là `null` ở ván đầu.
-   - `activePlayers` phải rỗng khi `isOver`, và khác rỗng khi chưa hết; sai chỗ này là phòng treo.
+   - `activePlayers` phải rỗng khi `isOver`, và khác rỗng khi chưa hết, trừ lúc `tickMs` đang đếm; sai chỗ này là phòng treo.
    - `legalMoves` luôn có ít nhất một nước cho ghế đang phải đi.
    - `viewFor` chỉ có thứ ghế đó được thấy. Bài lật ngửa khi hết ván nằm trong `result`.
    - Có hàm dựng ván từ bài đã chia (như `dealt`, `dealBaiCao`) để test đặt tình huống.

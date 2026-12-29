@@ -1,95 +1,99 @@
 import { describe, expect, it } from 'vitest'
-import { DEALER_ROUNDS, IllegalMoveError, baiCao, compareBaiCao, evaluateBaiCao, parseCards, type BaiCaoState } from '../src'
+import { ANTE, baiCao, compareBaiCao, dealBaiCao, evaluateBaiCao, parseCards, type BaiCaoMove, type BaiCaoState } from '../src'
 import { seeded } from './seeded'
 
-const random = seeded(5)
 const hand = (text: string) => evaluateBaiCao(parseCards(text))
+/** Ghế cuối giữ nút, nên ghế 0 nói trước. */
+const deal = (hands: string[], stacks = hands.map(() => 1000)) => dealBaiCao(stacks, hands.length - 1, hands.map(parseCards))
+const go = (state: BaiCaoState, ...moves: (BaiCaoMove['type'] | number)[]) =>
+  moves.reduce((s, move) => baiCao.applyMove(s, s.turn, typeof move === 'number' ? { type: 'raise', to: move } : ({ type: move } as BaiCaoMove)), state)
 
-/** Ván đã đặt cược, ghế 0 làm cái. */
-function dealt(hands: string[], bets: number[], bonus = false): BaiCaoState {
-  let state = baiCao.setup({ players: hands.length, options: { bonus } }, random)
-  state = { ...state, hands: hands.map(parseCards) }
-  bets.forEach((amount, i) => (state = baiCao.applyMove(state, i + 1, { type: 'bet', amount })))
-  return state
-}
-const openAll = (state: BaiCaoState) =>
-  state.hands.reduce((now, _, seat) => baiCao.applyMove(now, seat, { type: 'open' }), state)
-
-describe('tính nút', () => {
+describe('xếp hạng bài', () => {
   it.each([
-    ['As 2d 3c', 6, false],
-    ['9s 9d 9c', 7, false],
-    ['10s Kd 9c', 9, false],
-    ['10s Kd Qc', 0, false],
-    ['5s 5d Jc', 0, false],
-    ['Js Qd Kc', 0, true],
-    ['Ks Kd Kc', 0, true],
-  ])('%s là %i nút, ba tây: %s', (cards, points, faces) => {
-    expect(hand(cards)).toEqual({ points, faces })
-  })
+    ['As 2d 4c', 'points', 7], ['10s Kd 9c', 'points', 9], ['5s 5d Jc', 'points', 0], ['9s 9d 9c', 'triple', 7],
+    ['Js Jd Kc', 'faces', 0], ['Js Qd Kc', 'straight', 0], ['Qs Kd Ac', 'straight', 1], ['As 2d 3c', 'straight', 6],
+    ['Ks Ad 2c', 'points', 3], ['10s Jd Qc', 'straight', 0], ['Ks Kd Kc', 'triple', 0],
+  ])('%s: %s', (text, rank, points) => expect(hand(text)).toMatchObject({ rank, points }))
 
-  it('ba tây lớn hơn chín nút, cùng nút là hòa', () => {
-    expect(compareBaiCao(hand('Js Qd Kc'), hand('4s 5d Kc'))).toBeGreaterThan(0)
-    expect(compareBaiCao(hand('2s 6d Kc'), hand('4s 5d Kc'))).toBeLessThan(0)
-    expect(compareBaiCao(hand('2s 6d Kc'), hand('4s 4d 10c'))).toBe(0)
-    expect(compareBaiCao(hand('Js Qd Kc'), hand('Jd Jc Kh'))).toBe(0)
+  it('sáp > liêng > ba tây > nút', () => {
+    const order = ['As Ad Ac', 'Ks Kd Kc', '2s 2d 2c', 'Qs Kd Ac', 'Js Qd Kc', '2s 3d 4c', 'As 2d 3c', 'Ks Kd Jc', '9s Kd Jc', '2s 6d Kc', 'Ks 10d Jc'].map(hand)
+    for (let i = 0; i < order.length; i++) {
+      for (let j = 0; j < order.length; j++) expect(Math.sign(compareBaiCao(order[i]!, order[j]!))).toBe(Math.sign(j - i))
+    }
+  })
+  it('cùng nút, cùng ba tây là hòa', () => {
+    expect(compareBaiCao(hand('9s Kd Jc'), hand('4s 5d Qc'))).toBe(0)
+    expect(compareBaiCao(hand('Js Jd Kc'), hand('Qs Qd Kh'))).toBe(0)
   })
 })
 
-describe('ván bài cào', () => {
-  it('mỗi nhà con so riêng với nhà cái', () => {
-    const state = openAll(dealt(['2s 3s Ks', '2d 6d Kd', '2c 2h Kc', '5c Qc Qh'], [10, 50, 100]))
-    expect(baiCao.scores(state)).toEqual([40, 10, -50, 0])
-  })
+describe('tố, theo, úp', () => {
+  const hands = ['9s Kd Jc', '2s 6d Kc', '4s 3d Qc']
 
-  it('tùy chọn: ba tây ăn ba, chín nút ăn đôi, cả khi nhà cái thắng', () => {
-    const hands = ['4s 4d Kd', 'Js Qs Ks', '4c 5c Kc', '2s 5s Kh']
-    expect(baiCao.scores(openAll(dealt(hands, [10, 10, 10], true)))).toEqual([-40, 30, 20, -10])
-    expect(baiCao.scores(openAll(dealt(hands, [10, 10, 10])))).toEqual([-10, 10, 10, -10])
-    expect(baiCao.scores(openAll(dealt(['Js Qs Ks', '4c 5c Kc'], [20], true)))).toEqual([60, -60])
+  it('góp góc rồi người sau nút nói trước', () => {
+    const state = deal(hands)
+    expect(state).toMatchObject({ turn: 0, bets: [ANTE, ANTE, ANTE], result: null })
+    expect(baiCao.viewFor(state, 0)).toMatchObject({ pot: 30, toCall: 0, raise: { min: 20, max: 1000 } })
   })
-
-  it('không ai thấy bài người khác trước khi họ ngửa', () => {
-    const start = baiCao.setup({ players: 3 }, random)
-    expect(baiCao.viewFor(start, 1).hand).toEqual([])
-    let state = dealt(['2s 3s Ks', '2d 6d Kd', '2c 2h Kc'], [10, 50])
-    expect(baiCao.viewFor(state, 1).hand).toEqual(parseCards('2d 6d Kd'))
-    expect(baiCao.viewFor(state, 1).shown).toEqual([null, null, null])
-    state = baiCao.applyMove(state, 2, { type: 'open' })
-    expect(baiCao.viewFor(state, 1).shown).toEqual([null, null, parseCards('2c 2h Kc')])
-    expect(baiCao.viewFor(state, 1).result).toBeNull()
-    expect(baiCao.activePlayers(state)).toEqual([0, 1])
+  it('cả bàn nhường thì so bài ăn tiền góc', () => {
+    expect(baiCao.scores(go(deal(hands), 'check', 'check', 'check'))).toEqual([20, -10, -10])
   })
-
-  it('từ chối nước sai', () => {
-    const start = baiCao.setup({ players: 3, bank: [1000, 30, 1000] }, random)
-    const bet = (seat: number, amount: number) => () => baiCao.applyMove(start, seat, { type: 'bet', amount })
-    expect(bet(0, 10)).toThrow('Nhà cái')
-    expect(bet(1, 50)).toThrow('không đủ chip')
-    expect(bet(2, 15)).toThrow(IllegalMoveError)
-    expect(bet(2, 110)).toThrow(IllegalMoveError)
-    expect(() => baiCao.applyMove(start, 1, { type: 'open' })).toThrow('Chờ mọi người')
-    const state = baiCao.applyMove(dealt(['2s 3s Ks', '2d 6d Kd'], [10]), 1, { type: 'open' })
-    expect(() => baiCao.applyMove(state, 1, { type: 'open' })).toThrow('đã ngửa')
-    expect(() => baiCao.applyMove(state, 1, { type: 'bet', amount: 10 })).toThrow('Đã chia bài')
+  it('có người tố thì người đã nhường phải theo hoặc úp', () => {
+    let state = go(deal(hands), 'check', 50)
+    expect(state.turn).toBe(2)
+    state = go(state, 'fold')
+    expect(state).toMatchObject({ turn: 0, result: null })
+    expect(baiCao.viewFor(state, 0).toCall).toBe(40)
+    expect(() => go(state, 'check')).toThrow('Phải theo 40')
+    expect(baiCao.scores(go(state, 'call'))).toEqual([60, -50, -10])
   })
-
-  it('đủ số ván thì đổi nhà cái', () => {
-    expect(baiCao.setup({ players: 3, lead: 2, streak: DEALER_ROUNDS - 1 }, random)).toMatchObject({ dealer: 2, streak: DEALER_ROUNDS })
-    expect(baiCao.setup({ players: 3, lead: 2, streak: DEALER_ROUNDS }, random)).toMatchObject({ dealer: 0, streak: 1 })
+  it('tố lại được, hết người tố mới lật bài', () => {
+    const state = go(deal(hands), 30, 100, 'fold')
+    expect(() => go(state, 110)).toThrow('Tố từ 170')
+    expect(baiCao.scores(go(state, 200, 'call'))).toEqual([210, -200, -10])
   })
+  it('mọi người úp thì người còn lại ăn mà không phải lật bài', () => {
+    const state = go(deal(hands), 'check', 'check', 500, 'fold', 'fold')
+    expect(baiCao.scores(state)).toEqual([-10, -10, 20])
+    expect(state.result!.shown).toEqual([null, null, null])
+  })
+  it('chỉ người theo tới cùng mới phải lật bài, trước đó không ai thấy bài ai', () => {
+    const state = go(deal(hands), 50, 'call')
+    expect(JSON.stringify(baiCao.viewFor(state, 2))).not.toContain('"hands"')
+    expect(baiCao.viewFor(state, 2)).toMatchObject({ hand: parseCards(hands[2]!), result: null })
+    expect(go(state, 'fold').result!.shown).toEqual([parseCards(hands[0]!), parseCards(hands[1]!), null])
+  })
+  it('tất tay thiếu thì chỉ ăn được phần mình theo', () => {
+    // Ghế 0 mạnh nhất nhưng chỉ có 100.
+    const state = go(deal(hands, [100, 1000, 1000]), 100, 300, 'call')
+    expect(baiCao.scores(state)).toEqual([200, 100, -300])
+  })
+  it('bằng nhau thì chia đều', () => {
+    expect(baiCao.scores(go(deal(['9s Kd Jc', '9d Ks Js', '2c 3d Kh']), 'check', 'check', 'check'))).toEqual([5, 5, -10])
+  })
+  it('chỉ đủ tiền góc vẫn được so bài', () => {
+    expect(baiCao.scores(go(deal(hands, [10, 1000, 1000]), 'check', 'check'))).toEqual([20, -10, -10])
+  })
+})
 
-  it('500 ván ngẫu nhiên: không trùng lá, tổng chip không đổi', () => {
-    for (let i = 0; i < 500; i++) {
-      let state = baiCao.setup({ players: 2 + (i % 9), options: { bonus: i % 2 === 0 } }, random)
-      expect(new Set(state.hands.flat()).size).toBe(state.hands.length * 3)
-      while (!baiCao.isOver(state)) {
-        const active = baiCao.activePlayers(state)
-        const player = active[random(active.length)]!
-        const moves = baiCao.legalMoves(state, player)
-        state = baiCao.applyMove(state, player, moves[random(moves.length)]!)
-      }
-      expect(baiCao.scores(state).reduce((a, b) => a + b, 0)).toBe(0)
+it('người nói trước xoay vòng', () => {
+  const random = seeded(3)
+  const state = baiCao.setup({ players: 3, lead: 2 }, random)
+  expect(state.turn).toBe(0)
+  expect(baiCao.carry(state).lead).toBe(0)
+})
+
+it('1000 ván ngẫu nhiên: luôn kết thúc, chip không tự sinh ra', () => {
+  const random = seeded(5)
+  for (let i = 0; i < 1000; i++) {
+    const players = 2 + (i % 9)
+    let state = baiCao.setup({ players, bank: Array.from({ length: players }, () => 1 + random(300)) }, random)
+    expect(new Set(state.hands.flat()).size).toBe(players * 3)
+    while (!baiCao.isOver(state)) {
+      const moves = baiCao.legalMoves(state, state.turn)
+      state = baiCao.applyMove(state, state.turn, moves[random(moves.length)]!)
     }
-  })
+    expect(baiCao.scores(state).reduce((a, b) => a + b, 0)).toBe(0)
+    expect(Math.min(...state.stacks)).toBeGreaterThanOrEqual(0)
+  }
 })

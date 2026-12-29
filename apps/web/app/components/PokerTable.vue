@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {
   BIG_BLIND, SMALL_BLIND, cardLabel, evaluatePoker,
-  type PokerAction, type PokerHandName, type PokerMove, type PokerView,
+  type PokerHandName, type PokerMove, type PokerView,
 } from '@game/core'
 import type { RoomView } from '@game/shared'
 
@@ -12,30 +12,10 @@ const HAND_NAMES: Record<PokerHandName, string> = {
   high: 'Mậu thầu', pair: 'Đôi', 'two-pair': 'Hai đôi', trips: 'Sám cô', straight: 'Sảnh',
   flush: 'Thùng', 'full-house': 'Cù lũ', quads: 'Tứ quý', 'straight-flush': 'Thùng phá sảnh',
 }
-const ACTION_NAMES: Record<PokerAction, string> = {
-  fold: 'Bỏ bài', check: 'Xem', call: 'Theo', raise: 'Tố', blind: 'Blind',
-}
-
 const game = computed(() => props.view)
-const nameOf = (seat: number) => (seat === game.value.you ? 'Bạn' : props.room.table!.seats[seat]!.name)
-const myTurn = computed(() => game.value.turn === game.value.you)
-const isAllIn = (seat: number) => !game.value.folded[seat] && game.value.stacks[seat] === 0
+const { nameOf, myTurn, isAllIn, room, change } = useBetting(props)
 
-/** Trên bàn hiện chip còn lại; điểm của phòng chỉ cập nhật khi hết ván. */
-const room = computed<RoomView>(() => {
-  if (game.value.result) return props.room
-  const table = props.room.table!
-  const seats = table.seats.map((seat, i) => ({ ...seat, score: game.value.stacks[i]! }))
-  return { ...props.room, table: { ...table, seats } }
-})
-
-const notes = computed(() =>
-  game.value.stacks.map((_, seat) => {
-    if (isAllIn(seat)) return 'Tất tay'
-    const action = game.value.actions[seat]
-    return action ? ACTION_NAMES[action] : undefined
-  }),
-)
+const notes = computed(() => betNotes(game.value, { fold: 'Bỏ bài', check: 'Xem' }))
 const strength = computed(() =>
   game.value.board.length >= 3 ? HAND_NAMES[evaluatePoker([...game.value.hand, ...game.value.board]).name] : '',
 )
@@ -47,49 +27,6 @@ const hint = computed(() => {
   return isAllIn(you) ? 'Bạn đã tất tay' : `Chờ ${nameOf(turn)}`
 })
 
-// --- Tố ---
-const raising = ref(false)
-const amount = ref(0)
-watch(myTurn, () => (raising.value = false))
-const clamp = (value: number) => {
-  const { min, max } = game.value.raise!
-  return Math.min(max, Math.max(min, Math.round(value) || min))
-}
-const presets = computed(() => {
-  const { raise, currentBet, pot, toCall } = game.value
-  if (!raise) return []
-  // Cỡ pot tính sau khi đã theo.
-  const after = pot + toCall
-  return [
-    { label: '½ pot', to: clamp(currentBet + after / 2) },
-    { label: 'Pot', to: clamp(currentBet + after) },
-    { label: 'Tất tay', to: raise.max },
-  ]
-})
-function openRaise() {
-  amount.value = game.value.raise!.min
-  raising.value = true
-}
-function confirmRaise() {
-  if (!game.value.raise) return
-  emit('move', { type: 'raise', to: clamp(amount.value) })
-  raising.value = false
-}
-const fold = () => emit('move', { type: 'fold' })
-const callOrCheck = () => emit('move', { type: game.value.toCall > 0 ? 'call' : 'check' })
-
-function onKey(event: KeyboardEvent) {
-  if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || !myTurn.value) return
-  const key = event.key.toLowerCase()
-  if (key === 'escape') raising.value = false
-  if (raising.value || (event.target as HTMLElement).closest('input')) return
-  if (key === 'c') callOrCheck()
-  else if (key === 'f') fold()
-  else if (key === 'r' && game.value.raise) openRaise()
-}
-onMounted(() => addEventListener('keydown', onKey))
-onBeforeUnmount(() => removeEventListener('keydown', onKey))
-
 const root = useTemplateRef('root')
 watch(
   () => game.value.board.length,
@@ -98,34 +35,14 @@ watch(
     if (now > before) dealIn([...(root.value?.querySelectorAll('.center .board .card') ?? [])].slice(before))
   },
 )
-const allIn = computed(() => game.value.stacks.filter((_, seat) => isAllIn(seat)).length)
-watch(allIn, (now, before) => {
-  if (now > before && !game.value.result) stamp('Tất tay!')
-})
 const showResult = useDelayedResult(() => game.value.result !== null, 1900)
+/** Người ăn phần chính; chia đều mà không ai lời thì không có ai về nhất. */
+const champions = computed(() => (game.value.result?.pots[0]?.winners ?? []).filter((seat) => change(seat) > 0))
 const deal = () => dealIn(root.value?.querySelectorAll('.own .card'))
 watch(() => props.room.round, () => nextTick(deal))
 onMounted(deal)
 
 // --- Kết quả ---
-const change = (seat: number) => game.value.stacks[seat]! - startOf(seat)
-/** Chip đầu ván = chip hiện có trừ phần thắng thua; server cộng điểm đúng bằng chênh lệch này. */
-const startStacks = ref<number[]>([])
-watch(
-  () => props.room.round,
-  () => (startStacks.value = []),
-  { flush: 'sync' },
-)
-watch(
-  game,
-  (now) => {
-    // Lúc chưa hết ván, điểm của phòng vẫn là chip đầu ván.
-    if (!now.result) startStacks.value = props.room.table!.seats.map((seat) => seat.score)
-  },
-  { immediate: true, flush: 'sync' },
-)
-const startOf = (seat: number) => startStacks.value[seat] ?? game.value.stacks[seat]!
-
 const title = computed(() => {
   const mine = change(game.value.you)
   if (game.value.result?.pots.some((pot) => pot.winners.includes(game.value.you))) return mine > 0 ? 'Bạn thắng' : 'Chia pot'
@@ -156,6 +73,7 @@ const rows = computed(() => {
     <TableFrame
       :room="room" :you="game.you" :active="game.turn === null ? [] : [game.turn]" :hint="hint"
       :notes="notes" :dim="game.folded" :bets="game.bets" :gains="game.stacks.map((_, seat) => change(seat))"
+      :champions="champions"
       @back="emit('back')"
     >
       <template #seat="{ seat }">
@@ -177,25 +95,7 @@ const rows = computed(() => {
       </template>
 
       <template #actions>
-        <div v-if="raising && game.raise" class="raise">
-          <input v-model.number="amount" type="range" :min="game.raise.min" :max="game.raise.max" step="1" aria-label="Mức tố" />
-          <div class="presets">
-            <button v-for="preset in presets" :key="preset.label" class="btn plain" @click="amount = preset.to">{{ preset.label }}</button>
-          </div>
-          <div class="presets">
-            <button class="btn plain" @click="raising = false">Thôi</button>
-            <button class="btn wide" @click="confirmRaise">
-              {{ clamp(amount) === game.raise.max ? 'Tất tay' : 'Tố lên' }} {{ clamp(amount) }}
-            </button>
-          </div>
-        </div>
-        <template v-else>
-          <button class="btn plain" :disabled="!myTurn" aria-keyshortcuts="F" @click="fold">Bỏ bài <kbd>F</kbd></button>
-          <button class="btn plain" :disabled="!myTurn" aria-keyshortcuts="C" @click="callOrCheck">
-            {{ game.toCall > 0 ? `Theo ${game.toCall}` : 'Xem' }} <kbd>C</kbd>
-          </button>
-          <button class="btn" :disabled="!game.raise" aria-keyshortcuts="R" @click="openRaise">Tố <kbd>R</kbd></button>
-        </template>
+        <BetActions :view="game" :names="{ fold: 'Bỏ bài', check: 'Xem' }" :step="1" @move="emit('move', $event)" />
       </template>
 
       <template #hand>
@@ -213,7 +113,7 @@ const rows = computed(() => {
     </TableFrame>
 
     <ResultPanel
-      v-if="game.result && showResult" :room="props.room" :you="game.you" :title="title" :rows="rows"
+      v-if="game.result && showResult" :room="props.room" :you="game.you" :title="title" :rows="rows" :champions="champions"
       @start="emit('start')" @lobby="emit('lobby')"
     >
       <div v-if="game.board.length" class="board small">
@@ -245,42 +145,13 @@ p { font-weight: 800; font-size: 20px; text-align: center; }
 .info { display: flex; align-items: center; gap: 8px; font-weight: 600; }
 .info:first-child { justify-content: end; }
 
-.raise { display: grid; gap: 8px; width: min(100vw - 24px, 330px); }
-.raise input { width: 100%; height: 36px; margin: 0; accent-color: var(--gold); }
-.presets { display: flex; gap: 8px; }
-.presets .btn { flex: 1; padding: 0 8px; white-space: nowrap; }
-.presets .wide { flex: 2; }
-
-@media (max-width: 599px) {
-  .btn { padding: 0 16px; }
-  /* Ba nút cần cả hàng, tên mình đã có ở trên bảng điểm. */
-  :deep(.bar) { grid-template-columns: minmax(0, 1fr); justify-items: center; margin-bottom: 14px; }
-  :deep(.bar .me) { grid-row: 2; }
-  :deep(.actions) { justify-content: center; }
-}
 @media (max-width: 599px) and (max-height: 740px) {
   p { font-size: 17px; }
   .board { --cw: 46px; }
-  :deep(.bar .me) { --avatar: 28px; }
-  /* Bảng tố cao thêm hai hàng: tạm cất tên mình. */
-  :deep(.few .bar:has(.raise) .me) { display: none; }
-}
-@media (min-width: 600px) and (max-width: 1000px) {
-  :deep(.actions) { flex-wrap: nowrap; }
-  .btn { padding: 0 13px; white-space: nowrap; }
-}
-/* Bàn đông trên màn nhỏ: đã có tiền cược thì khỏi ghi thêm Theo, Blind. */
-@media (max-width: 899px), (max-height: 500px) {
-  :deep(.crowd .box:has(.has-bet) .state) { display: none; }
 }
 @media (max-width: 599px) {
   /* Hai bên có người ngồi nên bài chung xếp 3 lá trên, 2 lá dưới. */
   :deep(.crowd .center) .board { --cw: clamp(42px, 13vw, 56px); flex-wrap: wrap; justify-content: center; width: calc(var(--cw) * 3 + 12px); }
-  /* Bảng tố nổi ngay trên hai lá bài, để không đẩy bàn chơi lên. */
-  :deep(.crowd .actions) { min-height: 52px; }
-  :deep(.crowd) .raise { position: absolute; left: 50%; bottom: calc(clamp(66px, 19vw, 92px) * 1.42 + 28px); translate: -50% 0; z-index: 2; gap: 6px; padding: 8px; border-radius: 12px; background: var(--panel); }
-  :deep(.crowd) .raise input { height: 28px; }
-  :deep(.crowd) .raise .btn { min-height: 44px; }
 }
 @media (min-width: 600px) and (max-height: 500px) {
   p { font-size: 16px; }
@@ -288,11 +159,5 @@ p { font-weight: 800; font-size: 20px; text-align: center; }
   .blinds { display: block; }
   .board { --cw: 42px; }
   .own { --cw: 56px; }
-  :deep(.actions) { flex-wrap: nowrap; }
-  .btn { padding: 0 13px !important; white-space: nowrap; }
-  /* Bảng tố nổi ở góc phải, cạnh hai lá bài, để không đẩy bàn chơi lên. */
-  .raise { position: absolute; right: max(12px, env(safe-area-inset-right)); bottom: 18px; z-index: 2; width: 250px; gap: 5px; padding: 8px; border-radius: 12px; background: var(--panel); }
-  .raise input { height: 24px; }
-  .presets .btn { min-height: 40px !important; padding: 0 4px !important; font-size: 14px; }
 }
 </style>
