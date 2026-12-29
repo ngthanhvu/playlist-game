@@ -60,6 +60,14 @@ defineProps<{ game: GameId }>()
       <g fill="#8f2350"><circle cx="10.200" cy="28" r="3.400" /><circle cx="31" cy="28" r="3.400" /><circle cx="20.600" cy="40" r="3.400" /><circle cx="41.400" cy="40" r="3.400" /><circle cx="51.800" cy="40" r="3.400" /><circle cx="10.200" cy="52" r="3.400" /><circle cx="41.400" cy="52" r="3.400" /></g>
       <circle cx="60" cy="21" r="16" fill="#c9821a" /><circle cx="60" cy="19" r="16" fill="#ffc53d" /><circle cx="60" cy="19" r="11.500" fill="#fffaf0" /><text x="60" y="24.500" font-size="15" font-weight="800" text-anchor="middle" fill="#dd2f4a">45</text>
     </template>
+    <template v-else-if="game === 'cotuong'">
+      <g v-for="(color, i) in ['#183442', '#b52227']" :key="color" :transform="i ? 'translate(50 39)' : 'translate(28 24)'">
+        <circle cy="3" r="21" fill="#a65c29" />
+        <circle r="21" fill="#ffe1a1" />
+        <circle r="17" fill="none" :stroke="color" stroke-width="2" />
+        <text y="5" text-anchor="middle" font-size="14" font-weight="900" :fill="color">{{ i ? 'Xe' : 'Mã' }}</text>
+      </g>
+    </template>
     <template v-else-if="game === 'caro'">
       <rect x="14" y="6" width="52" height="52" rx="4" fill="#fff" /><path d="M31.300 6v52M48.700 6v52M14 23.300h52M14 40.700h52" stroke="#8fb9d8" stroke-width="1.500" />
       <g fill="none" stroke-width="4" stroke-linecap="round">

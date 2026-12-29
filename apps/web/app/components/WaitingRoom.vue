@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { GAME_IDS, MATCH_TARGETS, STAKES, TURN_SECONDS, gameInfo, isBetGame, minXu, type GameId, type RoomConfig, type RoomView } from '@game/shared'
+import { CHESS_MINUTES, GAME_IDS, MATCH_TARGETS, STAKES, TURN_SECONDS, gameInfo, isBetGame, minXu, type GameId, type RoomConfig, type RoomView } from '@game/shared'
 
 const props = defineProps<{ room: RoomView }>()
 const emit = defineEmits<{ config: [change: Partial<RoomConfig>]; addBot: []; remove: [id: number]; start: []; back: []; signedIn: [] }>()
@@ -132,7 +132,16 @@ const setOption = (key: string, event: Event) =>
           <option v-for="n in MATCH_TARGETS" :key="n" :value="n">{{ n ? `${n} điểm` : 'Không dừng' }}</option>
         </select>
       </label>
-      <label class="turn">
+      <label v-if="room.config.game === 'cotuong'" class="turn">
+        <span>Thời gian mỗi bên</span>
+        <select
+          :value="room.config.chessMinutes" :disabled="locked"
+          @change="emit('config', { chessMinutes: Number(($event.target as HTMLSelectElement).value) })"
+        >
+          <option v-for="m in CHESS_MINUTES" :key="m" :value="m">{{ m ? `${m} phút` : 'Không giới hạn' }}</option>
+        </select>
+      </label>
+      <label v-if="room.config.game !== 'cotuong' || !room.config.chessMinutes" class="turn">
         <span>Thời gian mỗi lượt</span>
         <select
           :value="room.config.turnSeconds" :disabled="locked"

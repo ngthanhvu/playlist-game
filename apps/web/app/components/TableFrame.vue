@@ -111,7 +111,7 @@ onMounted(() => {
 
 <template>
   <div ref="root" class="table" :class="[`n${opponents.length}`, opponents.length > 3 ? 'crowd' : 'few', `scene-${table.game}`, { bets: ['poker', 'baicao', 'lieng'].includes(table.game) }]">
-    <TableFelt v-if="table.game !== 'caro' && table.game !== 'oanquan'" />
+    <TableFelt v-if="table.game !== 'cotuong' && table.game !== 'caro' && table.game !== 'oanquan'" />
     <div class="corner">
       <NuxtLink class="leave" to="/">Rời bàn</NuxtLink>
       <div class="tools"><ChatButton /><slot name="tools" /></div>

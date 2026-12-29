@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { BAUCUA_FACES, BET_MIN, CARO_CELLS, OAQ_CELLS, UNO_DECK_SIZE, baiCao, bauCua, canStandXiDach, caro, lieng, loto, oAnQuan, poker, tienLen, uno, xiDach, type Game, type RandomInt } from '@game/core'
-import { baiCaoBot, bauCuaBot, caroBot, liengBot, lotoBot, oAnQuanBot, pokerBot, tienLenBot, unoBot, xiDachBot } from '@game/bots'
+import { BAUCUA_FACES, BET_MIN, CARO_CELLS, OAQ_CELLS, UNO_DECK_SIZE, baiCao, bauCua, canStandXiDach, caro, coTuong, lieng, loto, oAnQuan, poker, tienLen, uno, xiDach, type Game, type RandomInt } from '@game/core'
+import { baiCaoBot, bauCuaBot, caroBot, coTuongBot, liengBot, lotoBot, oAnQuanBot, pokerBot, tienLenBot, unoBot, xiDachBot } from '@game/bots'
 import type { GameId, GameMoves, GameViews } from '@game/shared'
 
 export interface GameEntry<State = any, Move = any, View = any> {
@@ -88,6 +88,15 @@ export const games: { [K in GameId]: GameEntry<any, GameMoves[K], GameViews[K]> 
     move: betMove,
     bot: pokerBot,
     timeout: (view) => ({ type: view.toCall === 0 ? 'check' : 'fold' }),
+  },
+  cotuong: {
+    rules: coTuong,
+    move: z.discriminatedUnion('type', [
+      z.object({ type: z.literal('step'), from: z.number().int().min(0).max(89), to: z.number().int().min(0).max(89) }),
+      z.object({ type: z.literal('resign') }),
+    ]),
+    bot: coTuongBot,
+    timeout: (view) => coTuongBot(view, () => 0),
   },
   caro: {
     rules: caro,

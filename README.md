@@ -2,7 +2,7 @@
 
 ![Hội Làng: bài, cờ và đèn lồng đêm hội](docs/thumbnail.png)
 
-Web game bài, cờ và trò hội chơi cá nhân và với bạn bè, không phát hành công khai. Có Tiến lên miền Nam, UNO, Xì dách, Bài cào, Liêng, Poker Texas Hold’em, Bầu cua, Lô tô, Ca rô và Ô ăn quan, chơi online qua mã phòng hoặc link mời, thêm bot vào ghế trống. Có tài khoản thì có thêm ví xu dùng chung cho mọi game.
+Web game bài, cờ và trò hội chơi cá nhân và với bạn bè, không phát hành công khai. Có Tiến lên miền Nam, UNO, Xì dách, Bài cào, Liêng, Poker Texas Hold’em, Bầu cua, Lô tô, Ca rô, Cờ tướng và Ô ăn quan, chơi online qua mã phòng hoặc link mời, thêm bot vào ghế trống. Có tài khoản thì có thêm ví xu dùng chung cho mọi game.
 
 ## Chạy để phát triển
 
@@ -206,7 +206,7 @@ Xu là tiền ảo: không nạp, không rút, không đổi quà, không có n�
 - Thắng ở bàn chơi vui có bot được 50 xu mỗi ván. Còn dưới 500 xu thì nhận cứu trợ cho đủ 1.000. Cả hai không giới hạn.
 - Bàn ăn xu: Xì dách, Bài cào, Liêng, Poker, Bầu cua cược thẳng xu trong ví; các game còn lại chủ phòng chọn mức 50, 100 hoặc 500.
   Không có bot, mỗi tài khoản ngồi một bàn. Bỏ bàn giữa ván thì bot đánh nốt và vẫn tính xu.
-- Tiến lên ăn xu: tiền thối bài về tay người nhất. UNO, Lô tô, Ca rô, Ô ăn quan: mỗi người thua trả một mức cho người thắng.
+- Tiến lên ăn xu: tiền thối bài về tay người nhất. UNO, Lô tô, Ca rô, Cờ tướng, Ô ăn quan: mỗi người thua trả một mức cho người thắng.
 - Không ai mất quá số xu đang có; thiếu thì những người thắng chia nhau phần thu được.
 - Xu chỉ cộng trừ khi ván xong. Server dừng giữa ván thì ván đó không tính.
 
@@ -275,6 +275,13 @@ Lô tô (`loto/game.ts`):
 - Tùy chọn máy dò giúp thì chỉ còn phải hô.
 
 Poker (`poker/game.ts`): hết chip thì ván sau được cấp lại 1.000.
+
+Cờ tướng (`cotuong/game.ts`):
+
+- Hai người, Đỏ đi trước, đổi màu sau mỗi ván. Chọn quân rồi chọn điểm đến.
+- Phòng chờ chọn được đồng hồ tổng mỗi bên (5, 10, 15 hoặc 30 phút, mặc định 10 phút; chọn "Không giới hạn" thì tính theo thời gian mỗi lượt như các game khác và hết lượt bot đi thay). Bật đồng hồ tổng thì tới lượt ai đồng hồ người đó đếm ngược, hết giờ là thua.
+- Tướng và sĩ ở trong cung, tượng không qua sông, mã và tượng có thể bị cản. Pháo ăn qua đúng một quân. Tốt qua sông được đi ngang. Không được tự chiếu hay để hai tướng nhìn mặt nhau.
+- Chiếu bí, bí nước, hết giờ hoặc đầu hàng đều thua. Thắng được 1 ván. Hòa khi cùng thế cờ và lượt xuất hiện lần thứ ba (kể cả chiếu lặp), hoặc sau 120 lượt liên tiếp không ăn quân. Hòa không chuyển xu.
 
 Ca rô (`caro/game.ts`):
 

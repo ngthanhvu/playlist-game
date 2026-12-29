@@ -77,7 +77,10 @@ const rows = computed(() => {
       @back="emit('back')"
     >
       <template #seat="{ seat }">
-        <MiniCards v-if="!game.folded[seat]" :count="2" :faces="game.result?.shown[seat]" />
+        <div class="seat-table">
+          <MiniCards v-if="!game.folded[seat]" :count="2" :faces="game.result?.shown[seat]" />
+          <ChipStack v-if="game.stacks[seat]! > 0" :amount="game.stacks[seat]!" mode="stack" class="seat-stack" />
+        </div>
       </template>
       <template #bet="{ seat }">
         <span v-if="seat === game.button || game.bets[seat]" class="bet" :class="{ 'has-bet': game.bets[seat] && !isAllIn(seat) }">
@@ -87,7 +90,10 @@ const rows = computed(() => {
       </template>
 
       <template #center>
-        <p :key="game.pot" class="total-pot">Pot {{ game.pot }} <span class="blinds">blind {{ SMALL_BLIND }}/{{ BIG_BLIND }}</span></p>
+        <div class="pot-area">
+          <ChipStack v-if="game.pot > 0" :amount="game.pot" mode="pot" />
+          <p :key="game.pot" class="total-pot">Pot {{ game.pot }} <span class="blinds">blind {{ SMALL_BLIND }}/{{ BIG_BLIND }}</span></p>
+        </div>
         <div class="board" role="img" :aria-label="`Bài chung: ${game.board.map(cardLabel).join(' ') || 'chưa mở'}`">
           <PlayingCard v-for="card in game.board" :key="card" :card="card" />
           <span v-for="i in 5 - game.board.length" :key="`slot-${i}`" class="slot" />
@@ -101,6 +107,7 @@ const rows = computed(() => {
       <template #hand>
         <div class="own" :class="{ out: game.folded[game.you] }">
           <div class="info">
+            <ChipStack v-if="game.stacks[game.you]! > 0" :amount="game.stacks[game.you]!" mode="stack" />
             <span v-if="game.you === game.button" class="button dark" title="Dealer">D</span>
             <span v-if="game.bets[game.you]">Cược {{ game.bets[game.you] }}</span>
           </div>
@@ -129,10 +136,12 @@ const rows = computed(() => {
 
 <style scoped>
 p { font-weight: 800; font-size: 20px; text-align: center; }
+.pot-area { display: grid; justify-items: center; gap: 4px; }
 .total-pot { animation: bump 0.35s ease-out; }
-@keyframes bump { 40% { transform: scale(1.18); } }
+@keyframes bump { 40% { transform: scale(1.12); } }
 .blinds { font-size: 14px; font-weight: 400; }
 .bet { display: flex; align-items: center; justify-content: center; gap: 5px; font-weight: 800; }
+.seat-table { display: flex; align-items: center; justify-content: center; gap: 6px; max-width: 100%; }
 .button { display: inline-grid; place-items: center; flex: none; width: 18px; height: 18px; border-radius: 50%; background: var(--gold); color: var(--ink); font-size: 12px; font-weight: 800; }
 .board { --cw: clamp(50px, 15vw, 70px); display: flex; gap: 6px; }
 .board.small { --cw: 42px; gap: 4px; }
@@ -145,19 +154,36 @@ p { font-weight: 800; font-size: 20px; text-align: center; }
 .info { display: flex; align-items: center; gap: 8px; font-weight: 600; }
 .info:first-child { justify-content: end; }
 
+@media (max-width: 899px), (max-height: 500px) {
+  .seat-table :deep(.chips.stack) { --w: 12px; --step: 1.5px; }
+  /* Bàn đông trên màn nhỏ rất hẹp: giữ chip ở giữa bàn và cạnh bài mình, cất chip cạnh đối thủ để không đè ghế. */
+  :deep(.crowd .seat-table .chips.stack) { display: none; }
+}
 @media (max-width: 599px) and (max-height: 740px) {
   p { font-size: 17px; }
   .board { --cw: 46px; }
+  /* Bảng tố cao thêm hai hàng: tạm cất cọc chip giữa bàn để bài chung không chạm câu nhắc. */
+  :deep(.table:has(.raise)) .pot-area .chips.pot { display: none; }
 }
 @media (max-width: 599px) {
   /* Hai bên có người ngồi nên bài chung xếp 3 lá trên, 2 lá dưới. */
   :deep(.crowd .center) .board { --cw: clamp(42px, 13vw, 56px); flex-wrap: wrap; justify-content: center; width: calc(var(--cw) * 3 + 12px); }
+  .pot-area :deep(.chips.pot) { --w: 18px; --step: 2px; gap: 4px; }
+  :deep(.crowd .pot-area .chips.pot) { --w: 15px; --step: 1.5px; gap: 3px; }
+  .own .info :deep(.chips.stack) { --w: 14px; --step: 1.5px; }
+}
+@media (min-width: 900px) and (min-height: 501px) {
+  .pot-area :deep(.chips.pot) { --w: 28px; --step: 3px; gap: 7px; }
+  :deep(.crowd .seat-table .chips.stack) { --w: 15px; --step: 1.8px; }
 }
 @media (min-width: 600px) and (max-height: 500px) {
   p { font-size: 16px; }
+  .pot-area { gap: 2px; }
+  .pot-area :deep(.chips.pot) { --w: 16px; --step: 1.8px; gap: 3px; }
   :deep(.center) { grid-auto-flow: column; align-items: center; justify-content: center; gap: 14px; }
   .blinds { display: block; }
   .board { --cw: 42px; }
   .own { --cw: 56px; }
+  .own .info :deep(.chips.stack) { --w: 14px; --step: 1.5px; }
 }
 </style>

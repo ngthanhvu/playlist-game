@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { IllegalMoveError, type TienLenState } from '@game/core'
 import {
   AVATARS,
+  CHESS_MINUTES,
   CLOSE_REMOVED,
   CLOSE_REPLACED,
   CODE_ALPHABET,
@@ -80,6 +81,7 @@ const configSchema = z
     coins: z.boolean(),
     stake: z.literal([...STAKES]),
     target: z.literal([...MATCH_TARGETS]),
+    chessMinutes: z.literal([...CHESS_MINUTES]),
   })
   .partial()
 
@@ -146,7 +148,7 @@ export class TableRoom extends Room {
   override maxMessagesPerSecond = 20
 
   private password = ''
-  private config: RoomConfig = { game: 'tienlen', options: defaultOptions('tienlen'), turnSeconds: 30, coins: false, stake: STAKES[0], target: MATCH_TARGETS[0] }
+  private config: RoomConfig = { game: 'tienlen', options: defaultOptions('tienlen'), turnSeconds: 30, coins: false, stake: STAKES[0], target: MATCH_TARGETS[0], chessMinutes: 10 }
   private status: RoomStatus = 'waiting'
   private members: Member[] = []
   private nextId = 1
@@ -171,6 +173,10 @@ export class TableRoom extends Room {
   private carry: { id: number } | null = null
   /** Ghế → thời điểm phải đánh xong. */
   private deadlines = new Map<number, number>()
+  /** Đồng hồ tổng (ms) còn lại của từng ghế, chỉ dùng ở Cờ tướng khi bật giới hạn phút. */
+  private clocks: number[] | null = null
+  private clockSeat: number | null = null
+  private clockStartedAt = 0
   /** Số ván liền không người thật nào đi nước nào. */
   private idleRounds = 0
   /** Lúc game tự chạy nhịp kế (lô tô kêu số) hoặc tự mở ván mới, null là không có. */
@@ -404,6 +410,7 @@ export class TableRoom extends Room {
       turnSeconds: change.turnSeconds ?? this.config.turnSeconds,
       stake: change.stake ?? this.config.stake,
       target: change.target ?? this.config.target,
+      chessMinutes: change.chessMinutes ?? this.config.chessMinutes,
     }
 
     if (changed || switched) {
@@ -490,6 +497,12 @@ export class TableRoom extends Room {
     this.status = 'playing'
     this.deadlines.clear()
     this.tickAt = null
+    const total = this.config.game === 'cotuong' && this.config.chessMinutes > 0
+      ? this.config.chessMinutes * 60 * TURN_SECOND_MS
+      : 0
+    this.clocks = total > 0 ? this.seats.map(() => total) : null
+    this.clockSeat = null
+    this.clockStartedAt = 0
     this.setGame(
       games[this.config.game].rules.setup(
         {
@@ -530,11 +543,13 @@ export class TableRoom extends Room {
   }
 
   private setGame(game: any, mover?: number) {
+    this.chargeClock()
     this.game = game
     if (mover !== undefined) this.deadlines.delete(mover)
     const { rules } = games[this.config.game]
     if (!rules.isOver(game)) return
     this.status = 'over'
+    this.clockSeat = null
     // Nhịp của ván cũ (lô tô đang chờ kêu số) không được tính vào giờ chờ ván mới.
     this.tickAt = null
     const scores = rules.scores(game)
@@ -634,6 +649,19 @@ export class TableRoom extends Room {
     return NEXT_ROUND_MS + (rules.pauseMs?.(this.game) ?? 0) * PAUSE_SCALE
   }
 
+  private chargeClock(now = Date.now()) {
+    if (this.clocks === null || this.clockSeat === null) return
+    this.clocks[this.clockSeat] = Math.max(0, this.clocks[this.clockSeat]! - Math.max(0, now - this.clockStartedAt))
+    this.clockStartedAt = now
+  }
+
+  private clocksAt(now = Date.now()): number[] | null {
+    if (this.clocks === null) return null
+    return this.clocks.map((ms, seat) =>
+      seat === this.clockSeat ? Math.max(0, ms - Math.max(0, now - this.clockStartedAt)) : ms,
+    )
+  }
+
   private schedule() {
     this.turnTimer?.clear()
     this.turnTimer = null
@@ -641,6 +669,9 @@ export class TableRoom extends Room {
     const active = this.status === 'playing' ? rules.activePlayers(this.game) : []
     for (const seat of this.deadlines.keys()) if (!active.includes(seat)) this.deadlines.delete(seat)
     const now = Date.now()
+    this.chargeClock(now)
+    this.clockSeat = this.status === 'playing' && this.clocks !== null && active.length === 1 ? active[0]! : null
+    if (this.clockSeat !== null) this.clockStartedAt = now
     const turnMs = this.config.turnSeconds * TURN_SECOND_MS
     const tick = this.status === 'playing' ? (rules.tickMs?.(this.game) ?? null) : null
     const tickMs = this.status === 'over' ? this.nextRoundMs() : tick === 'turn' ? turnMs : tick === null ? null : tick * PAUSE_SCALE
@@ -651,11 +682,14 @@ export class TableRoom extends Room {
     for (const seat of active) {
       if (this.deadlines.has(seat)) continue
       const member = this.seats[seat]!
+      const remaining = this.clocks !== null ? this.clocks[seat]! : null
       this.deadlines.set(
         seat,
         this.botControls(member)
-          ? Math.max(now + pause + BOT_DELAY_MS, member.left ? 0 : member.graceUntil)
-          : Math.min(now + pause + turnMs, tick === 'turn' ? this.tickAt! : Infinity),
+          ? Math.min(remaining === null ? Infinity : now + remaining, Math.max(now + pause + BOT_DELAY_MS, member.left ? 0 : member.graceUntil))
+          : remaining !== null
+            ? now + remaining
+            : Math.min(now + pause + turnMs, tick === 'turn' ? this.tickAt! : Infinity),
       )
     }
     const wait = Math.min(...this.deadlines.values(), this.tickAt ?? Infinity) - now
@@ -674,6 +708,14 @@ export class TableRoom extends Room {
       const { rules, bot, timeout } = games[this.config.game]
       const view = rules.viewFor(this.game, seat) as never
       const byBot = this.botControls(member)
+      if (this.clocks !== null) {
+        this.chargeClock()
+        if (!byBot || this.clocks[seat]! <= 0) {
+          this.setGame(rules.applyMove(this.game, seat, { type: 'timeout' } as never, randomInt), seat)
+          this.sync()
+          return
+        }
+      }
       const move = byBot ? bot(view, randomInt) : timeout(view)
       if (!byBot && ++member.timeouts >= MAX_TIMEOUTS) member.auto = true
       this.setGame(rules.applyMove(this.game, seat, move as never, randomInt), seat)
@@ -735,9 +777,12 @@ export class TableRoom extends Room {
                 ...info(member),
                 auto: member.key !== null && this.botControls(member),
               })),
-              timers: [...this.deadlines]
-                .filter(([active]) => !this.botControls(this.seats[active]!))
-                .map(([active, at]) => ({ seat: active, ms: Math.max(0, at - now) })),
+              timers: this.clocks !== null
+                ? []
+                : [...this.deadlines]
+                    .filter(([active]) => !this.botControls(this.seats[active]!))
+                    .map(([active, at]) => ({ seat: active, ms: Math.max(0, at - now) })),
+              clocks: this.clocksAt(now),
               tickMs: this.tickAt === null ? null : Math.max(0, this.tickAt - now),
               xu: this.xu,
               reward: this.rewards[seat] ?? 0,

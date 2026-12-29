@@ -7,6 +7,8 @@ export const MAX_PASSWORD_LENGTH = 32
 export const TURN_SECONDS = [15, 30, 60] as const
 /** Tiến lên: có người đạt chừng này điểm thì hết trận. 0 là chơi mãi. */
 export const MATCH_TARGETS = [0, 5, 10, 15, 20, 30, 50] as const
+/** Cờ tướng: tổng số phút mỗi bên cho cả ván. 0 là không giới hạn tổng giờ. */
+export const CHESS_MINUTES = [0, 5, 10, 15, 30] as const
 
 /** Mã phòng: bỏ các ký tự dễ nhầm như 0/O, 1/I/L. */
 export const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
@@ -32,6 +34,8 @@ export interface RoomConfig {
   stake: number
   /** Một giá trị trong `MATCH_TARGETS`, chỉ dùng cho Tiến lên. */
   target: number
+  /** Một giá trị trong `CHESS_MINUTES`, chỉ dùng cho Cờ tướng. */
+  chessMinutes: number
 }
 
 /** Client đo ping một lần mỗi chừng này ms. */
@@ -113,6 +117,8 @@ export interface RoomView {
   table: (AnyGameView & {
     seats: SeatInfo[]
     timers: { seat: number; ms: number }[]
+    /** Đồng hồ tổng còn lại (ms) của từng ghế, chỉ có ở Cờ tướng khi bật giới hạn phút; null là không dùng. */
+    clocks: number[] | null
     /** Còn chừng này ms thì game tự chạy bước kế (hết giờ đặt, kêu số, ván mới); null là không có. */
     tickMs: number | null
     /** Xu mỗi ghế được hoặc mất trong ván vừa xong; null ở bàn chơi vui hoặc khi chưa hết ván. */
