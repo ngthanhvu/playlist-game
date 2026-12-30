@@ -21,7 +21,13 @@ test('Xì dách: đổi cái mỗi ván, đặt cược, xét bài, chip cộng 
       await page.waitForTimeout(500)
       await page.screenshot({ path: info.outputPath('xd-cuoc.png') })
       expect(await outside(page)).toEqual([])
-      await page.getByRole('button', { name: 'Cược 50' }).click()
+      await page.getByRole('button', { name: 'Nhập mức cược' }).click()
+      const input = page.getByLabel('Số tiền cược')
+      await input.fill('57')
+      await expect(page.getByRole('button', { name: 'Đặt cược' })).toBeDisabled()
+      await input.fill('50')
+      await page.screenshot({ path: info.outputPath('xd-nhap.png') })
+      await page.getByRole('button', { name: 'Đặt cược' }).click()
       await expect(page.getByText('Bạn cược 50 chip')).toBeVisible()
     }
     await playRound(page, async () => {

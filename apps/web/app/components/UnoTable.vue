@@ -106,9 +106,9 @@ watch(
 )
 // Bốc bài: lá úp bay từ chồng bài tới người bốc; bài của mình thì ngửa ra ngay trên tay.
 watch(
-  () => game.value.cardCounts,
-  async (now, before) => {
-    if (!before || now.join() === before.join()) return
+  [() => game.value.cardCounts, () => props.room.round],
+  async ([now, round], [before, previous]) => {
+    if (round !== previous || now.join() === before.join()) return
     const mineBefore = new Set([...(root.value?.querySelectorAll('.hand li') ?? [])].map((li) => (li as HTMLElement).dataset.card))
     const deck = root.value?.querySelector('.deck')
     await nextTick()
@@ -123,9 +123,7 @@ watch(
 )
 const showResult = useDelayedResult(() => game.value.result !== null, 1200)
 const champions = computed(() => (game.value.result ? [game.value.result.winner] : []))
-const deal = () => dealIn(root.value?.querySelectorAll('.hand li'))
-watch(() => props.room.round, () => nextTick(deal))
-onMounted(deal)
+useOpeningDeal(root, () => props.room.round, '.hand li button')
 
 const rows = computed(() => {
   const { result } = game.value
@@ -247,7 +245,10 @@ p { font-weight: 600; text-align: center; }
   .middle { --cw: 48px; }
   /* Bàn thấp: dòng chữ nằm cạnh lá bài thay vì ở trên. */
   :deep(.center) { grid-template-columns: minmax(0, 1fr) auto minmax(0, 0.3fr); align-items: center; gap: 14px; }
-  .center-text { justify-self: end; }
+  :deep(.crowd) .middle { grid-template-columns: auto auto auto; gap: 16px; }
+  :deep(.crowd) .color { font-size: 12px; padding: 4px 8px; }
+  :deep(.crowd .center) { grid-template-columns: minmax(0, 1fr) auto; }
+  .center-text { justify-self: end; min-width: 0; max-width: 100%; overflow-wrap: anywhere; font-size: 14px; }
 }
 @media (min-width: 900px) and (min-height: 501px) {
   .middle { --cw: 92px; gap: 36px; }

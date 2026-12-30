@@ -12,6 +12,15 @@ const play = (state: TienLenState, player: number, text: string) =>
 const pass = (state: TienLenState, player: number) => tienLen.applyMove(state, player, { type: 'pass' })
 
 describe('chia bài', () => {
+  it.each([null, 1])('chỉ chờ chia trước nước đầu tiên, người thắng ván trước là %s', (lead) => {
+    const state = deal(['3s 5s', '4h 6h'], lead)
+    expect(tienLen.pauseMs(state)).toBeGreaterThanOrEqual(1390)
+    const first = play(state, state.turn, lead === null ? '3s' : '4h')
+    expect(tienLen.pauseMs(first)).toBe(0)
+    const next = pass(first, first.turn)
+    expect(next.table).toBeNull()
+    expect(tienLen.pauseMs(next)).toBe(0)
+  })
   it('mỗi người 13 lá, không trùng', () => {
     const state = tienLen.setup({ players: 4 }, seeded(1))
     expect(state.hands.map((h) => h.length)).toEqual([13, 13, 13, 13])

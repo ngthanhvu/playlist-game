@@ -1,4 +1,4 @@
-import type { BaiCaoMove, BaiCaoView, BauCuaMove, BauCuaView, CoTuongMove, CoTuongView, CaroMove, CaroView, LiengMove, LiengView, LotoMove, LotoView, OAnQuanMove, OAnQuanView, PokerMove, PokerView, TienLenMove, TienLenView, UnoMove, UnoView, XiDachMove, XiDachView } from '@game/core'
+import type { BaiCaoMove, BaiCaoView, BauCuaMove, BauCuaView, CaNguaMove, CaNguaView, CoTuongMove, CoTuongView, CaroMove, CaroView, LiengMove, LiengView, LotoMove, LotoView, OAnQuanMove, OAnQuanView, PokerMove, PokerView, TienLenMove, TienLenView, UnoMove, UnoView, XiDachMove, XiDachView } from '@game/core'
 
 export interface GameOption {
   key: string
@@ -44,6 +44,7 @@ export const GAMES = {
       { key: 'fast', label: 'Kêu số nhanh, 3 giây một số', default: false },
     ],
   },
+  cangua: { name: 'Cờ cá ngựa', minPlayers: 2, maxPlayers: 4, unit: 'ván', startingBank: 0, options: [] },
   cotuong: { name: 'Cờ tướng', minPlayers: 2, maxPlayers: 2, unit: 'ván', startingBank: 0, options: [] },
   caro: {
     name: 'Ca rô', minPlayers: 2, maxPlayers: 2, unit: 'ván', startingBank: 0,
@@ -68,6 +69,7 @@ export interface GameMoves {
   poker: PokerMove
   baucua: BauCuaMove
   loto: LotoMove
+  cangua: CaNguaMove
   cotuong: CoTuongMove
   caro: CaroMove
   oanquan: OAnQuanMove
@@ -81,6 +83,7 @@ export interface GameViews {
   poker: PokerView
   baucua: BauCuaView
   loto: LotoView
+  cangua: CaNguaView
   cotuong: CoTuongView
   caro: CaroView
   oanquan: OAnQuanView

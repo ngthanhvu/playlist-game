@@ -74,6 +74,19 @@ defineProps<{ game: GameId }>()
         <path d="m18 10 9 9m0-9-9 9M35.500 27.500l9 9m0-9-9 9M53 45l9 9m0-9-9 9" stroke="#dd2f4a" /><circle cx="57.500" cy="14.500" r="5" stroke="#2467c9" /><circle cx="22.500" cy="49.500" r="5" stroke="#2467c9" />
       </g>
     </template>
+    <template v-else-if="game === 'cangua'">
+      <rect x="6" y="6" width="68" height="52" rx="8" fill="#fbf4e4" stroke="#6b3f23" stroke-width="2.500" />
+      <rect x="11" y="11" width="18" height="18" rx="4" fill="#dbeafe" stroke="#2563eb" stroke-width="1.500" />
+      <rect x="51" y="11" width="18" height="18" rx="4" fill="#fef3c7" stroke="#e59a16" stroke-width="1.500" />
+      <rect x="11" y="35" width="18" height="18" rx="4" fill="#fde2e5" stroke="#d93848" stroke-width="1.500" />
+      <rect x="51" y="35" width="18" height="18" rx="4" fill="#d1fae5" stroke="#168a5b" stroke-width="1.500" />
+      <path d="M34 48h16l-1.8-6.4c2.5-2.6 3.7-5.9 3.4-10-.2-4.7-3.2-8.4-7.5-9.8L42.3 19l-2.6 2.8c-4 .8-7.2 4-8.2 8.2l3.8 2.5 3.9-1.4c-.9 2.8-3 5.2-4.8 8L34 48Z" fill="#d93848" stroke="#fffdf8" stroke-width="2" stroke-linejoin="round" />
+      <circle cx="39.5" cy="27.2" r="1.5" fill="#fffdf8" />
+      <rect x="53" y="36" width="18" height="18" rx="4" fill="#fffdf8" stroke="#1d1a3d" stroke-width="1.500" />
+      <circle cx="58" cy="41" r="1.8" fill="#d93848" /><circle cx="66" cy="41" r="1.8" fill="#d93848" />
+      <circle cx="58" cy="45" r="1.8" fill="#d93848" /><circle cx="66" cy="45" r="1.8" fill="#d93848" />
+      <circle cx="58" cy="49" r="1.8" fill="#d93848" /><circle cx="66" cy="49" r="1.8" fill="#d93848" />
+    </template>
     <template v-else>
       <rect x="4" y="14" width="72" height="38" rx="19" fill="#a5512f" stroke="#fffaf0" stroke-width="2.500" />
       <path d="M22 14v38M40 14v38M58 14v38M22 33h36" stroke="#fffaf0" stroke-width="2" />

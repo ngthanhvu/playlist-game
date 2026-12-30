@@ -114,15 +114,13 @@ watch(
     floatScore(at(from), -points, 0.3)
   },
 )
-const deal = () => dealIn(root.value?.querySelectorAll('.hand li'))
-watch(() => props.room.round, () => nextTick(deal))
+useOpeningDeal(root, () => props.room.round, '.hand li button')
 watch(
   () => game.value.burnt.length,
   (now, before) => {
     if (now > 0 && before === 0 && !game.value.table?.chop) stamp('Cháy bài!')
   },
 )
-onMounted(deal)
 
 // --- Kết quả ---
 const INSTANT_NAMES: Record<InstantWin, string> = {

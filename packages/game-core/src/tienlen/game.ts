@@ -235,6 +235,9 @@ export const tienLen = {
     return dealt(hands, lead)
   },
 
+  // Chia tối đa 1.050 ms, lá cuối bay thêm 340 ms. Chỉ chờ đầu ván, không chờ đầu vòng.
+  pauseMs: (state) => !isOver(state) && !state.played.some(Boolean) ? 1400 : 0,
+
   activePlayers: (state) => (isOver(state) ? [] : [state.turn]),
 
   legalMoves(state, player): TienLenMove[] {

@@ -107,6 +107,11 @@ onMounted(() => {
         :room="view" :view="view.table.view"
         @move="send('move', $event)" @back="send('back')" @start="send('start')" @lobby="send('lobby')"
       />
+      <CaNguaTable
+        v-else-if="view.table?.game === 'cangua'"
+        :room="view" :view="view.table.view"
+        @move="send('move', $event)" @back="send('back')" @start="send('start')" @lobby="send('lobby')"
+      />
       <WaitingRoom
         v-else
         :room="view"

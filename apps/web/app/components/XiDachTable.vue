@@ -72,12 +72,13 @@ onMounted(() => addEventListener('keydown', onKey))
 onBeforeUnmount(() => removeEventListener('keydown', onKey))
 
 const root = useTemplateRef('root')
+useOpeningDeal(root, () => game.value.hand.length ? props.room.round : null, '.own .card')
 watch(
   () => game.value.hand.length,
   async (now, before) => {
     await nextTick()
     const cards = [...(root.value?.querySelectorAll('.own .card') ?? [])]
-    if (now > before) dealIn(cards.slice(before))
+    if (before > 0 && now > before) dealIn(cards.slice(before))
   },
 )
 
@@ -128,7 +129,7 @@ const rows = computed(() => {
           <button v-if="canCheck(seat)" class="check" :aria-label="`Xét bài ${nameOf(seat)}`" @click="emit('move', { type: 'check', seat })">
             <MiniCards :count="game.cardCounts[seat]!" /><b>Xét<i>&nbsp;{{ game.cardCounts[seat] }} lá</i></b>
           </button>
-          <MiniCards v-else :count="game.cardCounts[seat] || 2" :faces="game.result?.hands[seat] ?? game.shown[seat]" />
+          <MiniCards v-else :class="{ waiting: !game.cardCounts[seat] }" :count="game.cardCounts[seat] || 2" :faces="game.result?.hands[seat] ?? game.shown[seat]" />
           <ChipStack v-if="game.bank[seat]! > 0" :amount="game.bank[seat]!" mode="stack" class="seat-stack" />
         </div>
       </template>
@@ -150,6 +151,7 @@ const rows = computed(() => {
           <button v-for="amount in amounts" :key="amount" class="chip" :data-value="amount" :aria-label="`Cược ${amount}`" @click="emit('move', { type: 'bet', amount })">
             {{ amount }}
           </button>
+          <CustomChip :limit="Math.min(BET_MAX, game.bank[game.you]!)" :unit="unitOf(room)" @choose="emit('move', { type: 'bet', amount: $event })" />
         </template>
         <template v-else-if="game.phase === 'play'">
           <button class="btn plain" :disabled="!canDraw" aria-keyshortcuts="R" @click="emit('move', { type: 'draw' })">Rút <kbd>R</kbd></button>
@@ -164,7 +166,7 @@ const rows = computed(() => {
             <div v-if="game.hand.length" class="cards" role="img" :aria-label="`Bài của bạn: ${game.hand.map(cardLabel).join(' ')}`">
               <PlayingCard v-for="card in game.hand" :key="card" :card="card" />
             </div>
-            <div v-else class="cards"><CardBack /><CardBack /></div>
+            <div v-else class="cards waiting"><CardBack /><CardBack /></div>
           </div>
           <strong v-if="game.hand.length">{{ mine }}</strong>
         </div>
@@ -181,6 +183,11 @@ const rows = computed(() => {
 </template>
 
 <style scoped>
+@media (max-width: 599px) {
+  :deep(.actions:has(.custom)) { gap: 5px; flex-wrap: nowrap; }
+  .chip { width: 38px; height: 38px; }
+}
+.waiting { visibility: hidden; }
 /* Bài của người chưa xét: cả chồng bài là một nút. */
 .check { position: relative; display: flex; justify-content: center; min-width: 0; max-width: 100%; padding: 0; border: 0; background: none; }
 .check::after { content: ''; position: absolute; inset: -10px -6px; }

@@ -52,7 +52,7 @@ const setOption = (key: string, event: Event) =>
     <header>
       <NuxtLink class="leave" to="/">Rời phòng</NuxtLink>
       <h1><small>Mã phòng</small> {{ room.code }}</h1>
-      <ChatButton class="talk" />
+      <div class="talk"><CardGuide :key="room.config.game" :config="room.config" /><ChatButton /></div>
       <div class="invite">
         <input ref="linkInput" :value="link" readonly aria-label="Link mời" @focus="linkInput?.select()" />
         <button class="btn plain small" @click="copy">{{ copied ? 'Đã chép' : 'Chép link mời' }}</button>
@@ -181,7 +181,7 @@ const setOption = (key: string, event: Event) =>
 header { grid-area: header; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; color: #fff; text-align: center; }
 header .leave { justify-self: start; }
 /* Thêm thẻ cha cho chắc thắng CSS riêng của component con, dù cái nào nạp trước. */
-header .talk { justify-self: end; height: 44px; min-width: 48px; }
+header .talk { display: flex; align-items: center; gap: 10px; justify-self: end; height: 44px; min-width: 48px; }
 h1 { font: 400 clamp(22px, 7.4vw, 44px) / 1.1 var(--display); color: var(--gold); letter-spacing: 0.04em; text-shadow: 0 4px 0 rgb(10 8 40 / 45%); }
 h1 small { display: block; color: #fff; font: 600 13px/1.2 var(--body); letter-spacing: 0; text-shadow: none; }
 h2 { font: 400 20px/1.3 var(--display); color: var(--red); }
@@ -273,6 +273,10 @@ footer .btn:disabled { background: var(--night); }
 @media (max-height: 620px) { .tip { display: none; } }
 /* Ô hẹp thì số người xuống hai dòng, chiếm hết chỗ của hình: nhường cho hình, thẻ "Người chơi" đã ghi số tối đa. */
 @media (max-width: 559px) and (max-height: 740px) { .choices.dense small { display: none; } }
+@media (max-width: 359px) {
+  header .leave { padding: 0 8px; font-size: 14px; }
+  h1 { font-size: 18px; }
+}
 @media (max-width: 559px) {
   /* Chỉ có một ô chọn thì nhãn đứng cùng hàng. */
   .settings:not(:has(.turn + .turn)) .turn { display: flex; flex-basis: 230px; align-items: center; gap: 10px; }

@@ -151,3 +151,57 @@ export function hurl(el: Element, a: { x: number; y: number }, b: { x: number; y
     .set(el, { rotation: 0, scale: 1 })
   if (target) gsap.fromTo(target, { rotation: a.x < b.x ? 16 : -16 }, { rotation: 0, delay: 0.6, duration: 0.8, ease: 'elastic.out(1.3, 0.25)', immediateRender: false, clearProps: 'transform' })
 }
+
+/** Chia từng vòng từ tâm mặt bàn. Chỉ bay mặt lưng, giữ chỗ lá thật để bàn không xê dịch. */
+export function useOpeningDeal(root: Readonly<Ref<HTMLElement | null>>, round: () => number | null, ownSelector: string) {
+  watch([root, round], ([board, current], _, cleanup) => {
+    if (!board || current === null || calm()) return
+    const felt = board.querySelector('.felt')
+    const mine = [...board.querySelectorAll(ownSelector)]
+    if (!felt || !mine.length) return
+
+    const from = middle(felt.getBoundingClientRect())
+    const hands = [...board.querySelectorAll('.seat')].map(seat => {
+      const cards = [...seat.querySelectorAll('.mini')]
+      // Tiến lên và UNO dùng chung một chồng có số đếm cho cả tay bài.
+      const stack = seat.querySelector('.back')
+      return cards.length || !stack ? cards : Array<Element>(mine.length).fill(stack)
+    })
+    hands.push(mine)
+    const targets = mine.flatMap((_, i) => hands.flatMap(hand => hand[i] ? [hand[i]!] : []))
+    const gap = Math.min(0.085, 1.05 / targets.length)
+    const timeline = gsap.timeline()
+    const flights: HTMLElement[] = []
+    const destinations = new Map([...new Set(targets)].map(target => [target, target.getBoundingClientRect()]))
+    for (const target of destinations.keys()) target.classList.add('awaiting-deal')
+
+    targets.forEach((target, i) => {
+      const rect = destinations.get(target)!
+      const to = middle(rect)
+      const card = sprite('fx-card dealing')
+      flights.push(card)
+      const start = i * gap
+      const tilt = (to.x - from.x) / innerWidth
+      gsap.set(card, { x: from.x, y: from.y, xPercent: -50, yPercent: -50, rotation: -8, scale: 0.85, opacity: 0 })
+      timeline.set(card, { opacity: 1 }, start)
+        .to(card, { x: to.x, rotation: 24 * tilt, scale: rect.width / 40, duration: 0.34, ease: 'power2.out' }, start)
+        .to(card, { y: to.y, duration: 0.34, ease: 'power1.out' }, start)
+        .call(() => {
+          target.classList.remove('awaiting-deal')
+          card.remove()
+        }, [], start + 0.34)
+    })
+
+    function finish() {
+      timeline.kill()
+      for (const card of flights) card.remove()
+      for (const target of destinations.keys()) target.classList.remove('awaiting-deal')
+      window.removeEventListener('resize', finish)
+      board?.removeEventListener('pointerdown', finish)
+    }
+    timeline.eventCallback('onComplete', finish)
+    window.addEventListener('resize', finish)
+    board.addEventListener('pointerdown', finish)
+    cleanup(finish)
+  }, { flush: 'post' })
+}

@@ -35,6 +35,7 @@
 .scene-cotuong { --sky-a: #223532; --sky-b: #101b1b; }
 .scene-caro { --sky-a: #203242; --sky-b: #101a24; }
 .scene-oanquan { --sky-a: #382623; --sky-b: #1a1112; }
+.scene-cangua { --sky-a: #28352c; --sky-b: #121a15; }
 
 *, *::before, *::after { box-sizing: border-box; }
 
@@ -131,6 +132,8 @@ a.btn { display: inline-grid; place-items: center; text-align: center; text-deco
 .fx-chip { width: 26px; height: 26px; border-radius: 50%; background: radial-gradient(circle, #ffc53d 0 50%, #fff 52% 58%, transparent 60%), repeating-conic-gradient(#fff 0 30deg, #dd2f4a 0 60deg); box-shadow: 0 3px 5px rgb(0 0 0 / 35%); }
 .fx-stone { width: 16px; height: 15px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, #c9c0ad 70%); box-shadow: 0 3px 4px rgb(0 0 0 / 35%); }
 .fx-card { width: 40px; height: 57px; background: var(--card-back) center / 100% 100%; }
+.awaiting-deal { opacity: 0 !important; }
+.dealing { filter: drop-shadow(0 4px 5px #0005); }
 .fx-paper { width: 10px; height: 16px; border-radius: 2px; }
 .fx-spark { width: 16px; height: 6px; border-radius: 99px; }
 .fx-score { font: 400 30px/1 var(--display); color: #fff; -webkit-text-stroke: 5px var(--ink); paint-order: stroke fill; white-space: nowrap; }

@@ -111,10 +111,10 @@ onMounted(() => {
 
 <template>
   <div ref="root" class="table" :class="[`n${opponents.length}`, opponents.length > 3 ? 'crowd' : 'few', `scene-${table.game}`, { bets: ['poker', 'baicao', 'lieng'].includes(table.game) }]">
-    <TableFelt v-if="table.game !== 'cotuong' && table.game !== 'caro' && table.game !== 'oanquan'" />
+    <TableFelt v-if="table.game !== 'cotuong' && table.game !== 'caro' && table.game !== 'oanquan' && table.game !== 'cangua'" />
     <div class="corner">
-      <NuxtLink class="leave" to="/">Rời bàn</NuxtLink>
-      <div class="tools"><ChatButton /><slot name="tools" /></div>
+      <NuxtLink class="leave" to="/" aria-label="Rời bàn"><span>Rời<span> bàn</span></span></NuxtLink>
+      <div class="tools"><ChatButton /><slot name="tools" /><CardGuide :config="room.config" playing /></div>
       <span class="where"><span><i>Phòng </i>{{ room.code }}</span><PingBars :id="me.id" number /></span>
       <span v-if="room.config.coins">{{ stakeText(room.config) }}</span>
     </div>
@@ -413,5 +413,21 @@ onMounted(() => {
 /* Bàn đông trên màn nhỏ: đã có tiền cược thì khỏi ghi thêm Theo, Blind. */
 @media (max-width: 899px), (max-height: 500px) {
   .crowd.bets :deep(.box:has(.has-bet) .state) { display: none; }
+}
+/* Ngang ít chỗ ở hai đầu hàng ghế, để nút hỏi ngay trên mã phòng. */
+@media (min-width: 600px) and (max-height: 500px) {
+  .table :deep(.corner:has(.guide-button) .leave) { justify-self: start; width: 39px; padding: 0; }
+  .table :deep(.corner:has(.guide-button) .leave span span) { display: none; }
+  .table :deep(.corner:has(.guide-button) .where) { min-width: 74px; }
+  .corner .tools :deep(.guide-button) { position: absolute; top: -2px; left: 46px; min-width: 28px; width: 28px; height: 28px; font-size: 16px; }
+}
+@media (min-width: 900px) and (min-height: 501px) {
+  .tools :deep(.guide-button) { position: fixed; top: 32px; right: 28px; }
+  .corner :deep(.tools:has(.analysis) .guide-button) { right: 86px; }
+}
+@media (max-width: 400px) {
+  .corner :deep(.tools:has(.guide-button)) { gap: 6px; }
+  .corner :deep(.tools:has(.guide-button) > button) { min-width: 32px; width: 32px; padding: 0 4px; }
+  .corner :deep(.tools:has(.guide-button) + .where i) { display: none; }
 }
 </style>

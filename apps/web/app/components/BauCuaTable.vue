@@ -135,7 +135,10 @@ const quiet = computed(() => game.value.bets.map(() => 0))
             <button class="all" :class="{ on: chip === 'all' }" role="radio" :aria-checked="chip === 'all'"
               :disabled="!left" @click="chip = 'all'">Tất tay</button>
           </div>
-          <button class="btn plain" :disabled="spent === 0" @click="clear">Xóa</button>
+          <div class="custom-actions">
+            <CustomChip select-only :limit="left" :unit="unitOf(room)" :selected="chip !== 'all' && !VALUES.includes(chip) ? chip : undefined" @choose="chip = $event" />
+            <button class="btn plain" :disabled="spent === 0" @click="clear">Xóa</button>
+          </div>
         </template>
         <template v-else-if="game.phase !== 'shake'">
           <button v-if="isHost && game.phase === 'over'" class="btn plain" @click="emit('lobby')">Về phòng chờ</button>
@@ -147,6 +150,11 @@ const quiet = computed(() => game.value.bets.map(() => 0))
 </template>
 
 <style scoped>
+.custom-actions { display: flex; gap: 8px; }
+@media (max-width: 1000px) {
+  .custom-actions { flex-direction: column; }
+  .custom-actions .btn { min-height: 38px; }
+}
 p { font-weight: 800; text-align: center; }
 .dealer { justify-self: center; padding: 0 8px; border-radius: 6px; background: var(--gold); color: var(--ink); font-weight: 800; }
 /* Ghế không có bài: bỏ chỗ chừa cho bài. */

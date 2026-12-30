@@ -33,7 +33,11 @@ test('Bầu cua: đặt vài ô, hết giờ thì tự xóc, phát chip rồi t�
       bets++
       const clear = page.getByRole('button', { name: 'Xóa' })
       await expect(clear).toBeDisabled()
+      await page.getByRole('button', { name: 'Nhập mức cược' }).click()
+      await page.getByLabel('Số tiền cược').fill('70')
+      await page.getByRole('button', { name: 'Chọn phỉnh' }).click()
       await cell('Tôm').click()
+      await expect(cell('Tôm').locator('.stake')).toHaveText('70')
       await clear.click()
       await expect(clear).toBeDisabled()
       await cell('Cua').click()

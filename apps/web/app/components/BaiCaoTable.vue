@@ -55,9 +55,7 @@ onMounted(() => addEventListener('keydown', onKey))
 onBeforeUnmount(() => removeEventListener('keydown', onKey))
 
 const root = useTemplateRef('root')
-const deal = () => dealIn(root.value?.querySelectorAll('.own .lift'))
-watch(() => props.room.round, () => nextTick(deal))
-onMounted(deal)
+useOpeningDeal(root, () => props.room.round, '.own .lift')
 
 // --- Kết quả ---
 const showResult = useDelayedResult(() => game.value.result !== null, 2400)

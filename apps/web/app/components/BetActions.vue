@@ -13,6 +13,10 @@ const emit = defineEmits<{ move: [move: BetMove] }>()
 const myTurn = computed(() => props.view.turn === props.view.you)
 const raising = ref(false)
 const amount = ref(0)
+const valid = computed(() => {
+  const range = props.view.raise
+  return range && Number.isSafeInteger(amount.value) && amount.value >= range.min && amount.value <= range.max
+})
 watch(myTurn, () => (raising.value = false))
 const clamp = (value: number) => {
   const { min, max } = props.view.raise!
@@ -36,8 +40,8 @@ function openRaise() {
   raising.value = true
 }
 function confirmRaise() {
-  if (!props.view.raise) return
-  emit('move', { type: 'raise', to: clamp(amount.value) })
+  if (!valid.value) return
+  emit('move', { type: 'raise', to: amount.value })
   raising.value = false
 }
 const fold = () => emit('move', { type: 'fold' })
@@ -58,7 +62,12 @@ onBeforeUnmount(() => removeEventListener('keydown', onKey))
 
 <template>
   <div v-if="raising && view.raise" class="raise">
-    <input v-model.number="amount" type="range" :min="view.raise.min" :max="view.raise.max" step="1" aria-label="Mức tố" />
+    <div class="amount">
+      <input type="range" :value="amount" :min="view.raise.min" :max="view.raise.max" step="1" aria-label="Mức tố"
+        @input="amount = clamp(($event.target as HTMLInputElement).valueAsNumber)" />
+      <input v-model.number="amount" type="number" inputmode="numeric" :min="view.raise.min" :max="view.raise.max" step="1"
+        aria-label="Nhập tổng mức tố" :aria-invalid="!valid" @focus="($event.target as HTMLInputElement).select()" />
+    </div>
     <div class="presets">
       <button v-for="preset in presets" :key="preset.label" class="btn plain" :title="preset.title" @click="amount = preset.to">
         <span>{{ preset.label }}</span><small>{{ preset.to }}</small>
@@ -66,10 +75,12 @@ onBeforeUnmount(() => removeEventListener('keydown', onKey))
     </div>
     <div class="presets">
       <button class="btn plain" @click="raising = false">Thôi</button>
-      <button class="btn wide" @click="confirmRaise">
-        <span>{{ clamp(amount) === view.raise.max ? 'Tất tay' : 'Tố lên' }} {{ clamp(amount) }}</span>
-        <!-- Mức tố là tổng cược, nên nói rõ lần này mất bao nhiêu. -->
-        <small>bỏ thêm {{ clamp(amount) - view.bets[view.you]! }}</small>
+      <button class="btn wide" :disabled="!valid" @click="confirmRaise">
+        <template v-if="valid">
+          <span>{{ amount === view.raise.max ? 'Tất tay' : 'Tố lên' }} {{ amount }}</span>
+          <small>bỏ thêm {{ amount - view.bets[view.you]! }}</small>
+        </template>
+        <small v-else>Nhập {{ view.raise.min }} – {{ view.raise.max }}</small>
       </button>
     </div>
   </div>
@@ -83,6 +94,10 @@ onBeforeUnmount(() => removeEventListener('keydown', onKey))
 </template>
 
 <style scoped>
+.amount { display: grid; grid-template-columns: minmax(0, 1fr) 94px; align-items: center; gap: 10px; }
+.amount input { min-width: 0; }
+.amount input[type=number] { border: 2px solid var(--gold); border-radius: 10px; background: var(--paper); color: var(--ink); text-align: center; font-size: 16px; font-weight: 700; }
+.amount input[aria-invalid=true] { border-color: var(--red); }
 .raise { display: grid; gap: 8px; width: min(100vw - 24px, 330px); }
 .raise input { width: 100%; height: 36px; margin: 0; accent-color: var(--gold); }
 .presets { display: flex; gap: 8px; }

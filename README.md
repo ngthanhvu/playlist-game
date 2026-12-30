@@ -2,7 +2,7 @@
 
 ![Hội Làng: bài, cờ và đèn lồng đêm hội](docs/thumbnail.png)
 
-Web game bài, cờ và trò hội chơi cá nhân và với bạn bè, không phát hành công khai. Có Tiến lên miền Nam, UNO, Xì dách, Bài cào, Liêng, Poker Texas Hold’em, Bầu cua, Lô tô, Ca rô, Cờ tướng và Ô ăn quan, chơi online qua mã phòng hoặc link mời, thêm bot vào ghế trống. Có tài khoản thì có thêm ví xu dùng chung cho mọi game.
+Web game bài, cờ và trò hội chơi cá nhân và với bạn bè, không phát hành công khai. Có Tiến lên miền Nam, UNO, Xì dách, Bài cào, Liêng, Poker Texas Hold’em, Bầu cua, Lô tô, Ca rô, Cờ tướng, Cờ cá ngựa và Ô ăn quan, chơi online qua mã phòng hoặc link mời, thêm bot vào ghế trống. Có tài khoản thì có thêm ví xu dùng chung cho mọi game.
 
 ## Chạy để phát triển
 
@@ -206,7 +206,7 @@ Xu là tiền ảo: không nạp, không rút, không đổi quà, không có n�
 - Thắng ở bàn chơi vui có bot được 50 xu mỗi ván. Còn dưới 500 xu thì nhận cứu trợ cho đủ 1.000. Cả hai không giới hạn.
 - Bàn ăn xu: Xì dách, Bài cào, Liêng, Poker, Bầu cua cược thẳng xu trong ví; các game còn lại chủ phòng chọn mức 50, 100 hoặc 500.
   Không có bot, mỗi tài khoản ngồi một bàn. Bỏ bàn giữa ván thì bot đánh nốt và vẫn tính xu.
-- Tiến lên ăn xu: tiền thối bài về tay người nhất. UNO, Lô tô, Ca rô, Cờ tướng, Ô ăn quan: mỗi người thua trả một mức cho người thắng.
+- Tiến lên ăn xu: tiền thối bài về tay người nhất. UNO, Lô tô, Ca rô, Cờ tướng, Cờ cá ngựa, Ô ăn quan: mỗi người thua trả một mức cho người thắng.
 - Không ai mất quá số xu đang có; thiếu thì những người thắng chia nhau phần thu được.
 - Xu chỉ cộng trừ khi ván xong. Server dừng giữa ván thì ván đó không tính.
 
@@ -221,6 +221,8 @@ docker compose exec server node_modules/.bin/tsx src/reset-password.ts <tên đ�
 ## Chỗ luật đã chọn thêm
 
 Các điểm này kế hoạch chưa nói rõ.
+
+Trong Poker, Bài cào và Liêng, bấm Tố để nhập tổng cược trong vòng, kéo thanh hoặc chọn mức nhanh. Nhập số nguyên trong giới hạn bàn cho phép. Nút xác nhận ghi cả số phải bỏ thêm.
 
 Tiến lên (`tienlen/scoring.ts`):
 
@@ -242,7 +244,7 @@ UNO (`uno/game.ts`):
 
 Xì dách (`xidach/game.ts`):
 
-- Cược 10–100 chip. Mặc định thắng thua một ăn một; có tùy chọn xì bàng ăn ba, xì dách và ngũ linh ăn đôi.
+- Chọn phỉnh hoặc bấm Nhập để cược 10–100 theo bước 10. Mặc định thắng thua một ăn một; có tùy chọn xì bàng ăn ba, xì dách và ngũ linh ăn đôi.
 - Nhà cái có xì bàng hoặc xì dách thì xét bài ngay. Cùng ngũ linh là hòa.
 - Tới lượt nhà cái, từ 15 điểm được chọn bất kỳ nhà con nào chưa xét hoặc xét hết. Vẫn được xét riêng khi đạt 21 điểm, ngũ linh hoặc quắc. Kết quả từng nhà chốt ngay, không đổi nếu nhà cái còn được rút và rút thêm.
 - Nhà cái bốc ngẫu nhiên mỗi ván, không ai làm cái hai ván liền.
@@ -263,7 +265,7 @@ Liêng (`lieng/game.ts`), dùng chung bàn và phần cược với Bài cào:
 Bầu cua (`baucua/game.ts`):
 
 - Mỗi ván một người làm cái, bốc ngẫu nhiên và không ai làm cái hai ván liền. Nhà con đặt theo bội số 10 vào sáu ô, tối đa bằng số dư đầu ván. Cả bàn thấy phỉnh ngay khi đặt.
-- Chọn phỉnh 10, 20, 50, 100, 200, 500 hoặc 1.000 rồi chạm ô để đặt thêm. Chọn Tất tay rồi chạm một ô để đặt toàn bộ phần còn lại, giữ lại số lẻ dưới 10. Xóa để đặt lại trước khi hết giờ.
+- Chọn phỉnh có sẵn hoặc bấm Nhập để chọn mệnh giá theo bước 10, rồi chạm ô để đặt thêm. Chọn Tất tay rồi chạm một ô để đặt toàn bộ phần còn lại, giữ lại số lẻ dưới 10. Xóa để đặt lại trước khi hết giờ.
 - Bàn tự chạy liên tục, không ai phải bấm: hết giờ đặt (15, 30 hoặc 60 giây, chọn ở phòng chờ) thì xóc 2,6 giây, mở bát, phát chip, 6 giây sau sang ván mới. Không có bảng thắng thua.
 - Đặt tới đâu tính tới đó, không đặt thì nghỉ ván đó. Ba ván liền không người thật nào đặt thì bàn tự nghỉ, về phòng chờ.
 - Bàn ăn xu: ai không đủ xu thì ngồi ngoài, những người còn lại chơi tiếp. Chủ phòng về phòng chờ được lúc đang phát chip.
@@ -277,7 +279,18 @@ Lô tô (`loto/game.ts`):
 
 Poker (`poker/game.ts`): hết chip thì ván sau được cấp lại 1.000.
 
-Độ khó của bot ở ba trò cờ:
+- Màn hình từ 1600 × 760 hiện dự đoán và lịch sử nổi ở hai góc dưới bàn. Trên màn hình nhỏ hơn, bấm biểu tượng biểu đồ để xem xác suất hạng bài cuối cùng từ bài riêng và bài chung đã mở. Trước flop dùng 10.000 mẫu, từ flop tính đủ các tổ hợp. Xác suất này không cho biết cơ hội thắng đối thủ.
+- Lịch sử lưu tối đa 30 ván đã nhận kết quả trong phòng trên tab hiện tại. Tải lại trang vẫn xem được, đóng tab sẽ mất.
+
+Cờ cá ngựa (`cangua/game.ts`, [giao thức bàn chơi](docs/cangua.md)):
+
+- 2–4 người, mỗi người 4 ngựa. Hai người ngồi đối diện. Bốc người đi đầu ván đầu, sau đó luân phiên theo thứ tự ghế.
+- Server gieo một xúc xắc. Ra 1 hoặc 6 có thể xuất một ngựa ra ô xuất phát. Ra 6 được gieo thêm kể cả khi không có nước đi. Nếu có nước phải chọn ngựa, nếu không server tự bỏ lượt.
+- Vòng chung 56 ô. Đi đúng số nút, không vượt bất kỳ ngựa nào hoặc đứng cùng ngựa nhà. Đến đúng ô có ngựa đối thủ thì đá về sân, kể cả lúc xuất. Đá không được thêm lượt.
+- Phải dừng đúng cửa chuồng sau 55 bước từ ô xuất phát. Lần gieo sau được vào bậc bằng số nút nếu đường trống. Đã vào chuồng thì lên từng bậc, phải gieo đúng số của bậc kế tiếp. Không vượt ngựa trong chuồng.
+- Ai xếp đủ 4 ngựa ở bậc 3, 4, 5, 6 trước thắng 1 ván. Hết giờ từng thao tác thì bot gieo hoặc chọn ngựa thay.
+
+Độ khó của bot ở Cờ tướng, Ca rô và Ô ăn quan:
 
 - Trong phòng chờ chơi vui, chủ phòng chọn **Dễ**, **Vừa** (mặc định) hoặc **Khó**. Mức này dùng chung cho Cờ tướng, Ca rô và Ô ăn quan, kể cả khi bot đi thay. Bàn ăn xu không thêm được bot và khi cần đi thay sẽ dùng mức Vừa.
 - Cờ tướng chọn hướng khai cuộc từ Pháo đầu, lên mã, tiến tốt hoặc Phi tượng. Bot thay đổi ưu tiên giữa tấn công, phát triển quân và giữ thế theo ván. Mức Dễ chủ yếu xem nước đáp của đối thủ, mức Vừa tính sâu thêm cho nhóm nước dẫn đầu, mức Khó xem xét nhiều phương án hơn.
